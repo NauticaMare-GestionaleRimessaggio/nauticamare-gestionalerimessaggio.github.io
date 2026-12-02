@@ -1,6 +1,7 @@
 /* Fa partire l'app anche senza campo e la rende installabile.
    Le pagine del sito: prima la rete (così gli aggiornamenti arrivano subito), se manca il campo la copia salvata.
    Librerie esterne (Firebase, mappa 3D, caratteri): la copia salvata, aggiornata in background.
+   Librerie nostre in lib/ (ECharts): la copia salvata; si scaricano solo la prima volta che servono. Una versione nuova = un nome di file nuovo.
    I dati non passano di qui: li gestisce Firebase. */
 var V = 'nm-v5'; // v4: librerie con l'impronta (integrity), le copie vecchie salvate senza vanno buttate; v5: anche Firebase
 var CORE = ['./', './index.html', './nm-fb.js', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-180.png'];
@@ -16,6 +17,12 @@ self.addEventListener('fetch', function (e) {
   var r = e.request;
   if (r.method !== 'GET') return;
   var u = new URL(r.url);
+  if (u.origin === self.location.origin && /\/lib\//.test(u.pathname)) { // librerie nostre (ECharts): non si scaricano all'avvio; alla prima apertura si salvano, poi la copia salvata
+    e.respondWith(caches.open(V).then(function (c) {
+      return c.match(r).then(function (m) { return m || fetch(r).then(function (res) { if (res.ok) c.put(r, res.clone()); return res; }); });
+    }));
+    return;
+  }
   if (u.origin === self.location.origin) {
     e.respondWith(fetch(r).then(function (res) {
       if (res.ok) { var cp = res.clone(); caches.open(V).then(function (c) { c.put(r, cp); }); }

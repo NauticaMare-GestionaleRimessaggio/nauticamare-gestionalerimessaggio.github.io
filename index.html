@@ -732,6 +732,7 @@ a.btn { text-decoration: none; }
 .kpi { font: 600 1.7rem var(--font-head); line-height: 1.05; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .kpi small { font-size: .85rem; color: var(--muted); font-weight: 500; }
 .mini-l { color: var(--muted); font-size: .8rem; margin-top: 6px; }
+.ec-box { width: 100%; min-width: 0; }
 .brow { display: grid; grid-template-columns: minmax(0, 40%) 1fr auto; gap: 10px; align-items: center; font-size: .86rem; padding: 4px 0; }
 .brow > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .brow > span:last-child { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
@@ -1297,6 +1298,89 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     }
     return '<div class="week">' + out.join('') + '</div>';
   }
+
+  /* ---------- Grafici ECharts (Torcio, 2/12/2026) ----------
+     ECharts 5.5.0 completo sta in lib/echarts-5.5.0.min.js e si scarica SOLO quando una pagina mostra un grafico; poi resta
+     nella copia per l'uso senza campo (sw.js). Un solo tema «nm» con i colori e i caratteri dell'app, per tutti i grafici.
+     Per mettere un grafico: ecBox('nome', dati, altezza, testo per chi non vede) dentro l'HTML della pagina e la ricetta
+     in EC_DEFS.nome(dati, colori). render() li accende dopo aver disegnato la pagina e li chiude prima di ridisegnarla.
+     Le animazioni restano accese anche con «Riduci movimento» sull'iPhone (scelta di Torcio): ECharts non lo guarda. */
+  var EC = { lib: null, live: [], seen: {}, tab: null, k: null };
+  function ecCss(n) { return getComputedStyle(document.documentElement).getPropertyValue('--' + n).trim(); }
+  function ecTema(ec) {
+    var k = {}; ['accent', 'ok', 'soon', 'late', 'vio', 'ink', 'muted', 'dim', 'line', 'track', 'card', 'card-2'].forEach(function (n) { k[n] = ecCss(n); });
+    k.body = ecCss('font-body'); k.head = ecCss('font-head'); k.data = ecCss('font-data'); EC.k = k;
+    var ax = { axisLine: { lineStyle: { color: k.line } }, axisTick: { show: false }, axisLabel: { color: k.muted, fontFamily: k.body, fontSize: 11 }, splitLine: { lineStyle: { color: k.line, type: 'dashed' } } };
+    ec.registerTheme('nm', {
+      color: [k.accent, k.soon, k.late, k.vio, k.ok, k.muted],
+      backgroundColor: 'transparent',
+      textStyle: { color: k.ink, fontFamily: k.body },
+      title: { textStyle: { color: k.ink, fontFamily: k.head }, subtextStyle: { color: k.muted, fontFamily: k.body } },
+      legend: { textStyle: { color: k.muted, fontFamily: k.body } },
+      tooltip: { backgroundColor: k['card-2'], borderColor: k.line, textStyle: { color: k.ink, fontFamily: k.body } },
+      categoryAxis: ax, valueAxis: ax, timeAxis: ax,
+      line: { symbol: 'circle', symbolSize: 8, lineStyle: { width: 2 } },
+      bar: { itemStyle: { borderRadius: [4, 4, 0, 0] } }
+    });
+  }
+  function ecDopo(fn) { // ECharts parte solo dopo che l'app si è aperta del tutto: l'avvio resta veloce come prima
+    var go = function () { (window.requestIdleCallback || function (f) { setTimeout(f, 1); })(fn, { timeout: 400 }); };
+    if (document.readyState === 'complete') go(); else window.addEventListener('load', go, { once: true });
+  }
+  function ecLib() { // la libreria si scarica una volta sola, al primo grafico
+    if (EC.lib) return EC.lib;
+    EC.lib = new Promise(function (ok, ko) { ecDopo(function () {
+      var s = document.createElement('script'); s.src = 'lib/echarts-5.5.0.min.js'; s.async = true;
+      s.onload = function () { // primo disegno dopo i caratteri dell'app, così le scritte nel grafico escono giuste
+        if (!window.echarts) { EC.lib = null; ko(new Error('echarts')); return; }
+        var f = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+        f.catch(function () { }).then(function () { ecTema(window.echarts); ok(window.echarts); });
+      };
+      s.onerror = function () { EC.lib = null; s.remove(); ko(new Error('echarts')); };
+      document.head.appendChild(s);
+    }); });
+    return EC.lib;
+  }
+  // prima (html) = cosa si vede finché ECharts non è pronto, per esempio il disegno di oggi: la pagina non salta e non resta un buco
+  // (scelta di Torcio per la Home: si apre come sempre, i grafici arrivano quando sono pronti)
+  function ecBox(name, data, h, label, prima) {
+    return '<div class="ec-box" data-ec="' + esc(name) + '" data-ed="' + esc(JSON.stringify(data)) + '" style="height:' + (h || 180) + 'px" role="img" aria-label="' + esc(label || '') + '">' + (prima || '') + '</div>';
+  }
+  function ecFree() { EC.live.forEach(function (c) { try { c.dispose(); } catch (e) { } }); EC.live = []; }
+  function ecMount(root) {
+    if (EC.tab !== V.tab) { EC.tab = V.tab; EC.seen = {}; } // cambiando pagina il grafico si anima di nuovo
+    var els = Array.prototype.slice.call(root.querySelectorAll('[data-ec]')); if (!els.length) return;
+    ecLib().then(function (ec) {
+      els.forEach(function (el) {
+        var name = el.getAttribute('data-ec'), raw = el.getAttribute('data-ed') || 'null', def = EC_DEFS[name];
+        if (!el.isConnected || el._ec || !def) return;
+        var again = EC.seen[name] === raw; EC.seen[name] = raw; // stessi numeri di prima (la pagina si è solo ridisegnata): niente animazione
+        el.innerHTML = ''; // via il disegno provvisorio
+        var c = ec.init(el, 'nm'), o = def(JSON.parse(raw), EC.k); o.animation = !again;
+        c.setOption(o); el._ec = c; EC.live.push(c);
+      });
+    }, function () {
+      els.forEach(function (el) { if (el.isConnected && !el.firstChild) el.innerHTML = '<p class="mini-l">Il grafico si vede alla prossima apertura con internet.</p>'; });
+    });
+  }
+  window.addEventListener('resize', function () { EC.live.forEach(function (c) { try { c.resize(); } catch (e) { } }); });
+  var EC_DEFS = {
+    // Posti vostri del porto: anello occupati / liberi, al centro i liberi (d = { occ, lib })
+    porto: function (d, k) {
+      var tot = d.occ + d.lib;
+      return {
+        animationDuration: 1100, animationEasing: 'cubicOut',
+        tooltip: { trigger: 'item', formatter: function (p) { return esc(p.name) + ': <b>' + p.value + '</b> (' + Math.round(p.percent) + '%)'; } },
+        legend: { bottom: 0, icon: 'circle', itemWidth: 10, itemHeight: 10, data: ['Occupati', 'Liberi'] },
+        graphic: [{ type: 'text', left: 'center', top: '33%', style: { text: String(d.lib), fill: k.ink, font: '600 30px ' + k.head, textAlign: 'center' } },
+          { type: 'text', left: 'center', top: '52%', style: { text: tot ? 'liberi su ' + tot : 'nessun posto', fill: k.muted, font: '500 12px ' + k.body, textAlign: 'center' } }],
+        series: [{ type: 'pie', radius: ['62%', '80%'], center: ['50%', '45%'], startAngle: 90, avoidLabelOverlap: false, label: { show: false },
+          itemStyle: { borderColor: k.card, borderWidth: 2, borderRadius: 4 }, emphasis: { scale: false },
+          data: tot ? [{ name: 'Occupati', value: d.occ, itemStyle: { color: k.accent } }, { name: 'Liberi', value: d.lib, itemStyle: { color: k.track } }]
+            : [{ name: 'Nessun posto', value: 1, itemStyle: { color: k.track }, tooltip: { show: false } }] }]
+      };
+    }
+  };
 
   /* ---------- Componenti ---------- */
   function dateBlock(iso, level, oreFallback) {
@@ -6921,6 +7005,9 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     var B = [rpKpi('Posti vostri occupati', ps.occupato + '<small> / ' + tot + '</small>', tot ? Math.round(ps.occupato / tot * 100) + '% pieno · ' + ps.libero + ' liberi' : '', ''),
       rpKpi('Barche in acqua', String(acqua), (S.boats.length - acqua) + ' a terra', ''), rpKpi('Vari e alaggi', String(vw), 'nei prossimi 7 giorni', vw ? 'vio' : ''),
       rpKpi('Contratti in scadenza', String(ct.length), 'entro 60 giorni', ct.length ? 'soon' : '')];
+    var ring = rpBlock('g_posti_anello', 'Posti vostri: occupati e liberi', ['s', 'm', 'l'], 'm', '<div class="dash"><h3>Posti vostri <small>occupati e liberi</small></h3>' +
+      ecBox('porto', { occ: ps.occupato, lib: ps.libero }, 200, tot ? ps.occupato + ' posti vostri occupati e ' + ps.libero + ' liberi su ' + tot : 'Nessun posto vostro segnato') + '</div>');
+    ring.nuovo = '2026-12-03'; B.splice(1, 0, ring); // grafico ECharts (2/12/2026): compare anche a chi aveva già sistemato la pagina
     B.push(rpBars('Posti vostri occupati', 'per zona', zone.map(function (z) { return [z.zona, z.nostri ? z.occupati / z.nostri : 0, z.occupati + '/' + z.nostri]; }), 'Nessun posto vostro segnato sulla mappa del porto'),
       rpCols('Vari e alaggi', 'prossimi 6 mesi', ms, byM));
     var h = secH('Contratti in scadenza (' + ct.length + ')');
@@ -10266,7 +10353,9 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     else if (S.status === 'loading') html = '<div class="notice" style="margin-top:14px">Carico barche, lavori e scadenze…</div>';
     else html = ({ rubrica: viewRubrica, richiestecl: viewRichiesteCl, vernice: viewVernice, arrivi: viewArrivi, controllodati: viewControlloDati, controllo: viewControllo, programma: viewProgramma, pannello: viewPannello, riepiloghi: viewRiepiloghi, batterie: viewBatterie, mappa: viewMappa, altro: viewAltro, backup: viewBackup, vari: viewVari, magazzino: viewMagazzino, preventivi: viewPreventivi, assenze: viewAssenze, misure: viewMisure, notifiche: viewNotifiche, categorie: viewCategorie, strumenti: viewStrumenti, inventario: viewInventario, rifiuti: viewRifiuti, scadcantiere: viewScadCantiere, ore: viewOre, checklist: viewChecklist, operazioni: viewOperazioni, giro: viewGiro, ditte: viewDitte, home: viewHome, scheda: viewScheda, scadenze: viewScadenze, calendario: viewCalendario, lavori: viewLavori, barche: function () { return V.boatId ? viewBoat() : viewBarche(); } })[V.tab]();
     if (TAB.as && S.status === 'ready') html = tabBar() + html;
+    ecFree();
     $('#view').innerHTML = html;
+    ecMount($('#view'));
     renderTop(); renderTabs(); bindFeat(); tabCheck(); usoConta();
     if (V.tab === 'misure') misUpdate();
     if (V.tab === 'mappa' && S.status === 'ready') { if (M.area === 'porto') { M.mounted = null; Porto.mount(); } else { M.mounted = M.mode; mapMount(); } } else M.mounted = null;
