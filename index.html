@@ -1305,7 +1305,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
      Per mettere un grafico: ecBox('nome', dati, altezza, testo per chi non vede) dentro l'HTML della pagina e la ricetta
      in EC_DEFS.nome(dati, colori). render() li accende dopo aver disegnato la pagina e li chiude prima di ridisegnarla.
      Le animazioni restano accese anche con «Riduci movimento» sull'iPhone (scelta di Torcio): ECharts non lo guarda. */
-  var EC = { lib: null, live: [], seen: {}, tab: null, k: null };
+  var EC = { lib: null, live: [], seen: {}, tab: null, k: null, giu: false };
   function ecCss(n) { return getComputedStyle(document.documentElement).getPropertyValue('--' + n).trim(); }
   function ecTema(ec) {
     var k = {}; ['accent', 'ok', 'soon', 'late', 'vio', 'ink', 'muted', 'dim', 'line', 'track', 'card', 'card-2'].forEach(function (n) { k[n] = ecCss(n); });
@@ -1329,26 +1329,29 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
   }
   function ecLib() { // la libreria si scarica una volta sola, al primo grafico
     if (EC.lib) return EC.lib;
+    if (EC.giu) return Promise.reject(new Error('echarts')); // non scaricata (niente rete): si riprova solo quando torna internet
     EC.lib = new Promise(function (ok, ko) { ecDopo(function () {
       var s = document.createElement('script'); s.src = 'lib/echarts-5.5.0.min.js'; s.async = true;
       s.onload = function () { // primo disegno dopo i caratteri dell'app, così le scritte nel grafico escono giuste
-        if (!window.echarts) { EC.lib = null; ko(new Error('echarts')); return; }
+        if (!window.echarts) { s.remove(); ecGiu(); ko(new Error('echarts')); return; }
         var f = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
         f.catch(function () { }).then(function () { ecTema(window.echarts); ok(window.echarts); });
       };
-      s.onerror = function () { EC.lib = null; s.remove(); ko(new Error('echarts')); };
+      s.onerror = function () { s.remove(); ecGiu(); ko(new Error('echarts')); };
       document.head.appendChild(s);
     }); });
     return EC.lib;
   }
+  function ecGiu() { EC.lib = null; EC.giu = true; }
+  window.addEventListener('online', function () { if (EC.giu) { EC.giu = false; ecMount($('#view')); } });
   // prima (html) = cosa si vede finché ECharts non è pronto, per esempio il disegno di oggi: la pagina non salta e non resta un buco
   // (scelta di Torcio per la Home: si apre come sempre, i grafici arrivano quando sono pronti)
   function ecBox(name, data, h, label, prima) {
     return '<div class="ec-box" data-ec="' + esc(name) + '" data-ed="' + esc(JSON.stringify(data)) + '" style="height:' + (h || 180) + 'px" role="img" aria-label="' + esc(label || '') + '">' + (prima || '') + '</div>';
   }
-  function ecFree() { EC.live.forEach(function (c) { try { c.dispose(); } catch (e) { } }); EC.live = []; }
+  function ecFree() { EC.live.forEach(function (c) { try { if (c._ro) c._ro.disconnect(); c.dispose(); } catch (e) { } }); EC.live = []; }
   function ecMount(root) {
-    if (EC.tab !== V.tab) { EC.tab = V.tab; EC.seen = {}; } // cambiando pagina il grafico si anima di nuovo
+    var pg = V.tab + '|' + (V.riep || ''); if (EC.tab !== pg) { EC.tab = pg; EC.seen = {}; } // cambiando pagina (o riepilogo) il grafico si anima di nuovo
     var els = Array.prototype.slice.call(root.querySelectorAll('[data-ec]')); if (!els.length) return;
     ecLib().then(function (ec) {
       els.forEach(function (el) {
@@ -1358,12 +1361,12 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
         el.innerHTML = ''; // via il disegno provvisorio
         var c = ec.init(el, 'nm'), o = def(JSON.parse(raw), EC.k); o.animation = !again;
         c.setOption(o); el._ec = c; EC.live.push(c);
+        if (window.ResizeObserver) { c._ro = new ResizeObserver(function () { try { c.resize(); } catch (e) { } }); c._ro.observe(el); } // il riquadro cambia misura (girando il telefono, sistemando la pagina)
       });
     }, function () {
-      els.forEach(function (el) { if (el.isConnected && !el.firstChild) el.innerHTML = '<p class="mini-l">Il grafico si vede alla prossima apertura con internet.</p>'; });
+      els.forEach(function (el) { if (el.isConnected && !el.firstChild) el.innerHTML = '<p class="mini-l">Il grafico si vede appena torna internet.</p>'; });
     });
   }
-  window.addEventListener('resize', function () { EC.live.forEach(function (c) { try { c.resize(); } catch (e) { } }); });
   var EC_DEFS = {
     // Posti vostri del porto: anello occupati / liberi, al centro i liberi (d = { occ, lib })
     porto: function (d, k) {
@@ -7007,7 +7010,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       rpKpi('Contratti in scadenza', String(ct.length), 'entro 60 giorni', ct.length ? 'soon' : '')];
     var ring = rpBlock('g_posti_anello', 'Posti vostri: occupati e liberi', ['s', 'm', 'l'], 'm', '<div class="dash"><h3>Posti vostri <small>occupati e liberi</small></h3>' +
       ecBox('porto', { occ: ps.occupato, lib: ps.libero }, 200, tot ? ps.occupato + ' posti vostri occupati e ' + ps.libero + ' liberi su ' + tot : 'Nessun posto vostro segnato') + '</div>');
-    ring.nuovo = '2026-12-03'; B.splice(1, 0, ring); // grafico ECharts (2/12/2026): compare anche a chi aveva già sistemato la pagina
+    ring.nuovo = '2026-12-02'; B.splice(1, 0, ring); // grafico ECharts (2/12/2026): compare anche a chi aveva già sistemato la pagina
     B.push(rpBars('Posti vostri occupati', 'per zona', zone.map(function (z) { return [z.zona, z.nostri ? z.occupati / z.nostri : 0, z.occupati + '/' + z.nostri]; }), 'Nessun posto vostro segnato sulla mappa del porto'),
       rpCols('Vari e alaggi', 'prossimi 6 mesi', ms, byM));
     var h = secH('Contratti in scadenza (' + ct.length + ')');

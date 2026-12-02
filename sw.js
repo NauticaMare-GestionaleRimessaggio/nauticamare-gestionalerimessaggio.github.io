@@ -17,7 +17,7 @@ self.addEventListener('fetch', function (e) {
   var r = e.request;
   if (r.method !== 'GET') return;
   var u = new URL(r.url);
-  if (u.origin === self.location.origin && /\/lib\//.test(u.pathname)) { // librerie nostre (ECharts): non si scaricano all'avvio; alla prima apertura si salvano, poi la copia salvata
+  if (u.origin === self.location.origin && /\/lib\/[^/]+-\d+\.\d+\.\d+\.min\.js$/.test(u.pathname)) { // librerie nostre (ECharts): non si scaricano all'avvio; alla prima apertura si salvano, poi la copia salvata
     e.respondWith(caches.open(V).then(function (c) {
       return c.match(r).then(function (m) { return m || fetch(r).then(function (res) { if (res.ok) c.put(r, res.clone()); return res; }); });
     }));
