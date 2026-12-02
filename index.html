@@ -732,7 +732,8 @@ a.btn { text-decoration: none; }
 .kpi { font: 600 1.7rem var(--font-head); line-height: 1.05; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .kpi small { font-size: .85rem; color: var(--muted); font-weight: 500; }
 .mini-l { color: var(--muted); font-size: .8rem; margin-top: 6px; }
-.ec-box { width: 100%; min-width: 0; }
+.ec-box { width: 100%; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+.ec-box > svg.gauge, .ec-box > svg.ring { margin: 0 auto; }
 .brow { display: grid; grid-template-columns: minmax(0, 40%) 1fr auto; gap: 10px; align-items: center; font-size: .86rem; padding: 4px 0; }
 .brow > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .brow > span:last-child { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
@@ -1354,10 +1355,10 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     var pg = V.tab + '|' + (V.riep || ''); if (EC.tab !== pg) { EC.tab = pg; EC.seen = {}; } // cambiando pagina (o riepilogo) il grafico si anima di nuovo
     var els = Array.prototype.slice.call(root.querySelectorAll('[data-ec]')); if (!els.length) return;
     ecLib().then(function (ec) {
-      els.forEach(function (el) {
-        var name = el.getAttribute('data-ec'), raw = el.getAttribute('data-ed') || 'null', def = EC_DEFS[name];
+      els.forEach(function (el, i) {
+        var name = el.getAttribute('data-ec'), raw = el.getAttribute('data-ed') || 'null', def = EC_DEFS[name], key = name + '#' + i;
         if (!el.isConnected || el._ec || !def) return;
-        var again = EC.seen[name] === raw; EC.seen[name] = raw; // stessi numeri di prima (la pagina si è solo ridisegnata): niente animazione
+        var again = EC.seen[key] === raw; EC.seen[key] = raw; // stessi numeri di prima (la pagina si è solo ridisegnata): niente animazione
         el.innerHTML = ''; // via il disegno provvisorio
         var c = ec.init(el, 'nm'), o = def(JSON.parse(raw), EC.k); o.animation = !again;
         c.setOption(o); el._ec = c; EC.live.push(c);
@@ -1367,23 +1368,95 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       els.forEach(function (el) { if (el.isConnected && !el.firstChild) el.innerHTML = '<p class="mini-l">Il grafico si vede appena torna internet.</p>'; });
     });
   }
+  var EC_MM = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
+  function ecMese(v) { var d = new Date(v); return EC_MM[d.getUTCMonth()] + ' ’' + String(d.getUTCFullYear()).slice(2); }
+  function ecLeg(n) { return { bottom: 0, icon: 'circle', itemWidth: 8, itemHeight: 8, itemGap: 8, textStyle: { fontSize: n || 11 } }; }
+  // Le ricette dei grafici: aspetti scelti da Torcio il 2/12/2026 nell'anteprima (1B 2B 3C 4C 5C 6B 7A)
   var EC_DEFS = {
-    // Posti vostri del porto: anello occupati / liberi, al centro i liberi (d = { occ, lib })
+    // 1B · Posti vostri del porto: mezzo quadrante «quanto è pieno» (d = { occ, lib })
     porto: function (d, k) {
-      var tot = d.occ + d.lib;
+      var tot = d.occ + d.lib, pct = tot ? Math.round(d.occ / tot * 100) : 0;
       return {
         animationDuration: 1100, animationEasing: 'cubicOut',
-        tooltip: { trigger: 'item', formatter: function (p) { return esc(p.name) + ': <b>' + p.value + '</b> (' + Math.round(p.percent) + '%)'; } },
-        legend: { bottom: 0, icon: 'circle', itemWidth: 10, itemHeight: 10, data: ['Occupati', 'Liberi'] },
-        graphic: [{ type: 'text', left: 'center', top: '33%', style: { text: String(d.lib), fill: k.ink, font: '600 30px ' + k.head, textAlign: 'center' } },
-          { type: 'text', left: 'center', top: '52%', style: { text: tot ? 'liberi su ' + tot : 'nessun posto', fill: k.muted, font: '500 12px ' + k.body, textAlign: 'center' } }],
-        series: [{ type: 'pie', radius: ['62%', '80%'], center: ['50%', '45%'], startAngle: 90, avoidLabelOverlap: false, label: { show: false },
-          itemStyle: { borderColor: k.card, borderWidth: 2, borderRadius: 4 }, emphasis: { scale: false },
-          data: tot ? [{ name: 'Occupati', value: d.occ, itemStyle: { color: k.accent } }, { name: 'Liberi', value: d.lib, itemStyle: { color: k.track } }]
-            : [{ name: 'Nessun posto', value: 1, itemStyle: { color: k.track }, tooltip: { show: false } }] }]
+        series: [{ type: 'gauge', startAngle: 180, endAngle: 0, center: ['50%', '72%'], radius: '105%', min: 0, max: 100,
+          progress: { show: true, width: 16, roundCap: true, itemStyle: { color: k.accent } }, axisLine: { roundCap: true, lineStyle: { width: 16, color: [[1, k.track]] } },
+          axisTick: { show: false }, splitLine: { show: false }, axisLabel: { show: false }, pointer: { show: false },
+          title: { offsetCenter: [0, '-2%'], color: k.muted, fontSize: 12, fontFamily: k.body },
+          detail: { valueAnimation: true, offsetCenter: [0, '-30%'], color: k.ink, fontSize: 30, fontFamily: k.head, formatter: '{value}%' },
+          data: [{ value: pct, name: tot ? d.lib + (d.lib === 1 ? ' posto libero' : ' posti liberi') + ' su ' + tot : 'nessun posto vostro' }] }]
+      };
+    },
+    // 2B · Scadenze aperte (Home): ciambella con legenda, al centro le scadute (d = { late, soon, ok })
+    scad: function (d, k) {
+      var it = [['Scadute', d.late, k.late], ['Entro 30 gg', d.soon, k.soon], ['Più avanti', d.ok, k.ok]], tot = d.late + d.soon + d.ok;
+      return {
+        animationDuration: 1000, tooltip: { trigger: 'item', confine: true }, legend: ecLeg(10),
+        graphic: [{ type: 'text', left: 'center', top: '24%', style: { text: String(d.late), fill: d.late ? k.late : k.ink, font: '600 24px ' + k.head, textAlign: 'center' } },
+          { type: 'text', left: 'center', top: '43%', style: { text: 'scadute', fill: k.muted, font: '500 10px ' + k.body, textAlign: 'center' } }],
+        series: [{ type: 'pie', radius: ['56%', '76%'], center: ['50%', '38%'], label: { show: false }, emphasis: { scale: false },
+          itemStyle: { borderColor: k.card, borderWidth: tot ? 2 : 0, borderRadius: 4 },
+          data: tot ? it.map(function (x) { return { name: x[0], value: x[1], itemStyle: { color: x[2] } }; }) : [{ name: 'Nessuna', value: 1, itemStyle: { color: k.track }, tooltip: { show: false } }] }]
+      };
+    },
+    // 3C · Lavorazioni da fare (Home): una barra divisa in tre (d = { incorso, dafare, fatti })
+    lavori: function (d, k) {
+      var it = [['In corso', d.incorso, k.soon], ['Da fare', d.dafare, k.muted], ['Fatti nel mese', d.fatti, k.accent]].filter(function (x) { return x[1] > 0; }), tot = d.incorso + d.dafare + d.fatti;
+      return {
+        animationDuration: 1000, tooltip: { trigger: 'item', confine: true }, legend: ecLeg(10),
+        graphic: [{ type: 'text', left: 0, top: 0, style: { text: String(d.incorso + d.dafare), fill: k.ink, font: '600 26px ' + k.head } },
+          { type: 'text', left: 0, top: 32, style: { text: 'da fare', fill: k.muted, font: '500 11px ' + k.body } }],
+        grid: { left: 0, right: 0, top: 54, bottom: 40 }, xAxis: { type: 'value', show: false, max: tot || 1 }, yAxis: { type: 'category', show: false, data: [''] },
+        series: (it.length ? it : [['Niente', 1, k.track]]).map(function (x, i, a) {
+          return { name: x[0], type: 'bar', stack: 'l', barWidth: 20, itemStyle: { color: x[2], borderColor: k.card, borderWidth: 1, borderRadius: a.length === 1 ? 5 : i === 0 ? [5, 0, 0, 5] : i === a.length - 1 ? [0, 5, 5, 0] : 0 },
+            label: { show: it.length > 0 && x[1] / (tot || 1) > .12, color: k.card, fontWeight: 700, fontSize: 10 }, data: [x[1]] };
+        })
+      };
+    },
+    // 4C · Lavori del mese (Home): colonne con il numero e la media. Contano i lavori, mai gli importi (d = { l, v })
+    mesi: function (d, k) {
+      return {
+        animationDuration: 900, tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, confine: true },
+        grid: { left: 2, right: 2, top: 18, bottom: 20 }, xAxis: { type: 'category', data: d.l, axisLine: { show: false }, axisLabel: { fontSize: 10, interval: 0 } }, yAxis: { type: 'value', show: false },
+        series: [{ name: 'Lavori fatti', type: 'bar', barWidth: '58%', itemStyle: { color: k.accent }, label: { show: true, position: 'top', color: k.ink, fontWeight: 600, fontSize: 10, formatter: function (p) { return p.value || ''; } },
+          animationDelay: function (i) { return i * 80; }, data: d.v,
+          markLine: { symbol: 'none', silent: true, lineStyle: { color: k.soon, type: 'dashed' }, label: { show: false }, data: [{ type: 'average' }] } }]
+      };
+    },
+    // 5C · Storico delle ore motore (scheda barca): linea con l'ultima lettura in evidenza e le ore l'anno (d = { p: [[data, ore]…], pa })
+    ore: function (d, k) {
+      var last = d.p[d.p.length - 1];
+      return {
+        animationDuration: 1100, tooltip: { trigger: 'axis', confine: true, valueFormatter: function (v) { return fmtNum(v) + ' h'; } },
+        title: d.pa != null ? { text: 'circa ' + fmtNum(d.pa) + ' ore l’anno', left: 'center', bottom: 0, textStyle: { color: k.muted, fontSize: 12, fontWeight: 500, fontFamily: k.body } } : undefined,
+        grid: { left: 44, right: 24, top: 28, bottom: d.pa != null ? 44 : 24 },
+        xAxis: { type: 'time', splitNumber: 3, axisLabel: { formatter: ecMese, hideOverlap: true } }, yAxis: { type: 'value', scale: true, splitNumber: 3 },
+        series: [{ name: 'Ore motore', type: 'line', smooth: .3, data: d.p, showSymbol: d.p.length < 3, lineStyle: { color: k.accent, width: 3 }, itemStyle: { color: k.accent },
+          markPoint: { symbol: 'circle', symbolSize: 10, itemStyle: { color: k.accent, borderColor: k.ink, borderWidth: 2 }, label: { show: true, position: 'top', color: k.ink, fontWeight: 600, formatter: function () { return fmtNum(last[1]) + ' h'; } }, data: [{ coord: last }] } }]
+      };
+    },
+    // 6B · Barre dei Riepiloghi e dei Prossimi tagliandi: barre su binario (d = { r: [[etichetta, 0-1, testo, colore?]…] })
+    barre: function (d, k) {
+      return {
+        animationDuration: 900, tooltip: { trigger: 'axis', axisPointer: { type: 'none' }, confine: true, formatter: function (p) { var r = d.r[p[0].dataIndex]; return esc(r[0]) + ': <b>' + esc(r[2]) + '</b>'; } },
+        grid: { left: 0, right: 0, top: 2, bottom: 2, containLabel: true }, xAxis: { type: 'value', show: false, max: 1 },
+        yAxis: [{ type: 'category', inverse: true, data: d.r.map(function (r) { return r[0]; }), axisLine: { show: false }, axisLabel: { color: k.ink, fontSize: 12, width: 110, overflow: 'truncate' } },
+          { type: 'category', inverse: true, position: 'right', data: d.r.map(function (r) { return r[2]; }), axisLine: { show: false }, axisLabel: { color: k.muted, fontSize: 11, fontFamily: k.data } }],
+        series: [{ type: 'bar', barWidth: 12, showBackground: true, backgroundStyle: { color: k.track, borderRadius: 6 },
+          data: d.r.map(function (r) { return { value: Math.max(r[1], 0), itemStyle: { borderRadius: 6, color: r[3] || k.accent } }; }) }]
+      };
+    },
+    // 7A · Colonne dei Riepiloghi: colonne con il numero sopra (d = { l, v, t })
+    colonne: function (d, k) {
+      return {
+        animationDuration: 900, tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, confine: true, formatter: function (p) { return esc(p[0].name) + ': <b>' + esc(d.t[p[0].dataIndex] || '0') + '</b>'; } },
+        graphic: d.v.some(function (v) { return v; }) ? [] : [{ type: 'text', left: 'center', top: '40%', style: { text: 'Niente in questi mesi', fill: k.muted, font: '500 12px ' + k.body, textAlign: 'center' } }],
+        grid: { left: 2, right: 2, top: 20, bottom: 22 }, xAxis: { type: 'category', data: d.l, axisLine: { show: false }, axisLabel: { interval: 0 } }, yAxis: { type: 'value', show: false },
+        series: [{ type: 'bar', barWidth: '58%', itemStyle: { color: k.accent }, animationDelay: function (i) { return i * 80; },
+          label: { show: true, position: 'top', color: k.ink, fontWeight: 600, fontSize: 11, formatter: function (p) { return d.t[p.dataIndex] || ''; } }, data: d.v }]
       };
     }
   };
+
 
   /* ---------- Componenti ---------- */
   function dateBlock(iso, level, oreFallback) {
@@ -1760,12 +1833,13 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
 
     function breve() { return secH('In breve', 'tab', 'Vedi tutto', ' data-tab="scadenze"') + '<div class="tiles">' +
       '<button type="button" class="tile" data-act="tab" data-tab="scadenze"><span class="tile-h"><span class="t-late">' + I.alarm + '</span>Scadenze aperte</span>' +
-      gauge([{ v: late.length, c: 'var(--late)' }, { v: soon.length, c: 'var(--soon)' }, { v: ok.length, c: 'var(--ok)' }], open.length, String(open.length)) +
+      ecBox('scad', { late: late.length, soon: soon.length, ok: ok.length }, 150, late.length + ' scadute, ' + soon.length + ' entro 30 giorni, ' + ok.length + ' più avanti',
+        gauge([{ v: late.length, c: 'var(--late)' }, { v: soon.length, c: 'var(--soon)' }, { v: ok.length, c: 'var(--ok)' }], open.length, String(open.length))) +
       '<span class="big"><span class="' + (late.length ? 't-late' : '') + '">' + late.length + '</span> <small>scadute</small></span>' +
       '<span class="cap">' + soon.length + ' entro 30 giorni · ' + ok.length + ' più avanti</span></button>' +
 
       '<button type="button" class="tile" data-act="tab" data-tab="lavori"><span class="tile-h"><span class="t-acc">' + I.wrench + '</span>Lavorazioni da fare</span>' +
-      ring(pct, 'var(--accent)', String(lavOpen.length), 'da fare') +
+      ecBox('lavori', { incorso: inCorso, dafare: lavOpen.length - inCorso, fatti: cur.n }, 110, inCorso + ' in corso, ' + (lavOpen.length - inCorso) + ' da fare, ' + cur.n + ' fatti nel mese', ring(pct, 'var(--accent)', String(lavOpen.length), 'da fare')) +
       '<span class="cap">' + inCorso + ' in corso · ' + (lavOpen.length - inCorso) + ' da fare' + (nAtt ? ' · ' + nAtt + ' in attesa' : '') + '</span>' + weekChecks() + '<span class="cap">Lavori fatti negli ultimi 7 giorni</span></button>' +
 
       '<button type="button" class="tile" data-act="tab" data-tab="barche"><span class="tile-h"><span class="t-ok">' + I.boat + '</span>Barche</span>' +
@@ -1775,7 +1849,8 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       '<button type="button" class="tile" data-act="lav-fatti"><span class="tile-h"><span class="t-soon">' + I.euro + '</span>Lavori del mese</span>' +
       '<span class="big">' + (cur.sum ? esc(fmtEuro(cur.sum, true)) : cur.n + ' <small>' + (cur.n === 1 ? 'lavoro' : 'lavori') + '</small>') + '</span>' +
       '<span class="cap">' + (cur.sum ? cur.n + (cur.n === 1 ? ' lavoro fatto' : ' lavori fatti') + ' a ' + meseNome : 'Fatti a ' + meseNome) + '</span>' +
-      barsSvg(mStats) + '<div class="axis"><span>' + mStats[0].label + '</span><span>' + mStats[5].label + '</span></div><span class="cap">Ultimi 6 mesi</span></button>' +
+      ecBox('mesi', { l: mStats.map(function (x) { return x.label; }), v: mStats.map(function (x) { return x.n; }) }, 120, 'Lavori fatti: ' + mStats.map(function (x) { return x.label + ' ' + x.n; }).join(', '),
+        barsSvg(mStats.map(function (x) { return { n: x.n, sum: 0 }; }))) + '<span class="cap">Ultimi 6 mesi · la riga gialla è la media</span></button>' +
       '</div>'; }
 
     function oggi() {
@@ -2760,10 +2835,12 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
 
   function sbTagBody(b) {
     var tg = sbTagliandi(b);
-    return tg.length ? tg.slice(0, 6).map(function (x) {
+    var ecc = function (lv) { return lv === 'late' ? ecCss('late') : lv === 'soon' ? ecCss('soon') : ecCss('accent'); }; // ECharts non capisce var(--…)
+    return tg.length ? ecBox('barre', { r: tg.slice(0, 6).map(function (x) { return [(x.s.tipo || 'Tagliando') + (x.s.modello ? ' · ' + x.s.modello : ''), x.used, x.txt, ecc(x.i.level)]; }) },
+      Math.min(tg.length, 6) * 32 + 8, tg.slice(0, 6).map(function (x) { return (x.s.tipo || 'Tagliando') + ' ' + x.txt; }).join(', '), tg.slice(0, 6).map(function (x) {
       var c = x.i.level === 'late' ? 'var(--late)' : x.i.level === 'soon' ? 'var(--soon)' : 'var(--accent)';
       return '<div class="sb-tg"><span class="r"><span>' + esc(x.s.tipo || 'Tagliando') + (x.s.modello ? ' <em>· ' + esc(x.s.modello) + '</em>' : '') + '</span><span class="n" style="color:' + c + '">' + esc(x.txt) + '</span></span><span class="sb-bar"><i style="width:' + Math.round(x.used * 100) + '%;background:' + c + '"></i></span></div>';
-    }).join('') + '<p class="cap" style="margin:8px 0 0">La barra è la parte dell’intervallo già passata, in ore o in mesi (vale la più avanti).</p>'
+    }).join('')) + '<p class="cap" style="margin:8px 0 0">La barra è la parte dell’intervallo già passata, in ore o in mesi (vale la più avanti).</p>'
       : '<p class="cap" style="margin:0">Nessun tagliando che si ripete. Aggiungi una scadenza con «ogni … ore» o «ogni … mesi»' + (S.canWrite ? ', oppure parti dal <button type="button" class="link" data-act="tg-piano" data-id="' + esc(b.id) + '" style="padding:0">piano tagliandi pronto</button>' : '') + '.</p>';
   }
   function sbOrePts(b) { // le letture delle ore: dalla scheda (oreLog), dai lavori e dai verbali; per i motori conta quello con più ore
@@ -2779,10 +2856,10 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     var x0 = isoToUTC(l[0].d), x1 = isoToUTC(l[l.length - 1].d), y0 = l[0].o, y1 = l[l.length - 1].o, ymin = Math.min.apply(null, l.map(function (p) { return p.o; })), ymax = Math.max.apply(null, l.map(function (p) { return p.o; }));
     var X = function (d) { return x1 > x0 ? (isoToUTC(d) - x0) / (x1 - x0) * 290 + 5 : 150; }, Y = function (o) { return ymax > ymin ? 85 - (o - ymin) / (ymax - ymin) * 75 : 50; };
     var anni = (x1 - x0) / (365 * 864e5), perAnno = anni > 0.2 ? Math.round((y1 - y0) / anni) : null;
-    return '<svg viewBox="0 0 300 92" class="sb-chart" aria-hidden="true"><polyline fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" points="' + l.map(function (p) { return X(p.d).toFixed(1) + ',' + Y(p.o).toFixed(1); }).join(' ') + '"/>' +
+    return ecBox('ore', { p: l.map(function (p) { return [p.d, p.o]; }), pa: perAnno }, perAnno != null ? 200 : 180, 'Ore motore: da ' + fmtNum(y0) + ' a ' + fmtNum(y1) + ' ore', '<svg viewBox="0 0 300 92" class="sb-chart" aria-hidden="true"><polyline fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" points="' + l.map(function (p) { return X(p.d).toFixed(1) + ',' + Y(p.o).toFixed(1); }).join(' ') + '"/>' +
       l.map(function (p) { return '<circle cx="' + X(p.d).toFixed(1) + '" cy="' + Y(p.o).toFixed(1) + '" r="3" fill="var(--accent)"/>'; }).join('') + '</svg>' +
-      '<div class="axis"><span>' + esc(fmtDate(l[0].d)) + ' · ' + esc(fmtNum(y0)) + ' h</span><span>' + esc(fmtDate(l[l.length - 1].d)) + ' · ' + esc(fmtNum(y1)) + ' h</span></div>' +
-      '<p class="cap" style="margin:8px 0 0">' + l.length + ' letture' + (perAnno != null ? ' · circa ' + fmtNum(perAnno) + ' ore l’anno' : '') + '. Per i motori conta quello con più ore.</p>';
+      '<div class="axis"><span>' + esc(fmtDate(l[0].d)) + ' · ' + esc(fmtNum(y0)) + ' h</span><span>' + esc(fmtDate(l[l.length - 1].d)) + ' · ' + esc(fmtNum(y1)) + ' h</span></div>') +
+      '<p class="cap" style="margin:8px 0 0">' + l.length + ' letture, dal ' + esc(fmtDate(l[0].d)) + ' al ' + esc(fmtDate(l[l.length - 1].d)) + '. Per i motori conta quello con più ore.</p>';
   }
   function sbMotoriTab(b) {
     var ms = sbMotori(b), gs = sbGen(b), h = '';
@@ -6896,9 +6973,13 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
   function rpKpi(t, v, sub, cls) { return rpBlock('k_' + gqNorm(t).replace(/ /g, '_'), t, ['s', 'm'], 's', '<div class="dash"><h3>' + esc(t) + '</h3><div class="kpi' + (cls ? ' t-' + cls : '') + '">' + v + '</div>' + (sub ? '<div class="mini-l">' + esc(sub) + '</div>' : '') + '</div>'); }
   function rpBars(title, note, rows, empty) { // rows: [etichetta, valore, testo]
     var mx = Math.max.apply(null, rows.map(function (r) { return r[1]; }).concat([0]));
-    return rpBlock('g_' + gqNorm(title).replace(/ /g, '_'), title, ['m', 'l'], 'm', '<div class="dash"><h3>' + esc(title) + (note ? ' <small>' + esc(note) + '</small>' : '') + '</h3>' + (rows.length ? rows.map(function (r) {
+    var den = mx <= 1 ? 1 : mx; // quote (0-1): il binario è il pieno; numeri: il binario è il più grande
+    var prima = rows.map(function (r) { // il disegno di prima, finché ECharts non è pronto
       return '<div class="brow"><span title="' + esc(r[0]) + '">' + esc(r[0]) + '</span><div class="bar"><i style="width:' + (mx ? Math.round(r[1] / mx * 100) : 0) + '%"></i></div><span>' + esc(r[2]) + '</span></div>';
-    }).join('') : '<p class="mini-l">' + esc(empty || 'Niente da mostrare') + '</p>') + '</div>');
+    }).join('');
+    return rpBlock('g_' + gqNorm(title).replace(/ /g, '_'), title, ['m', 'l'], 'm', '<div class="dash"><h3>' + esc(title) + (note ? ' <small>' + esc(note) + '</small>' : '') + '</h3>' + (rows.length ?
+      ecBox('barre', { r: rows.map(function (r) { return [String(r[0]), den ? r[1] / den : 0, String(r[2])]; }) }, rows.length * 32 + 8, rows.map(function (r) { return r[0] + ' ' + r[2]; }).join(', '), prima)
+      : '<p class="mini-l">' + esc(empty || 'Niente da mostrare') + '</p>') + '</div>');
   }
   function rpMonths(n, back) { // ultimi o prossimi n mesi: [chiave 'aaaa-mm', etichetta]
     var t = todayISO(), y = +t.slice(0, 4), m = +t.slice(5, 7) - 1, out = [];
@@ -6907,9 +6988,12 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
   }
   function rpCols(title, note, months, vals, fmt) {
     var mx = Math.max.apply(null, vals.concat([0]));
-    return rpBlock('g_' + gqNorm(title).replace(/ /g, '_'), title, ['m', 'l'], 'm', '<div class="dash"><h3>' + esc(title) + (note ? ' <small>' + esc(note) + '</small>' : '') + '</h3><div class="cols">' + months.map(function (m, i) {
-      return '<div><b>' + (vals[i] ? esc(fmt ? fmt(vals[i]) : String(vals[i])) : '') + '</b><i style="height:' + (mx ? Math.max(2, Math.round(vals[i] / mx * 100)) : 2) + '%"></i>' + esc(m[1]) + '</div>';
-    }).join('') + '</div></div>');
+    var txt = vals.map(function (v) { return v ? (fmt ? fmt(v) : String(v)) : ''; });
+    var prima = '<div class="cols">' + months.map(function (m, i) {
+      return '<div><b>' + esc(txt[i]) + '</b><i style="height:' + (mx ? Math.max(2, Math.round(vals[i] / mx * 100)) : 2) + '%"></i>' + esc(m[1]) + '</div>';
+    }).join('') + '</div>';
+    return rpBlock('g_' + gqNorm(title).replace(/ /g, '_'), title, ['m', 'l'], 'm', '<div class="dash"><h3>' + esc(title) + (note ? ' <small>' + esc(note) + '</small>' : '') + '</h3>' +
+      ecBox('colonne', { l: months.map(function (m) { return m[1]; }), v: vals, t: txt }, 150, months.map(function (m, i) { return m[1] + ' ' + (txt[i] || '0'); }).join(', '), prima) + '</div>');
   }
   function rpTable(cols, rows, empty) { // cols: [titolo, 'n' se numero]; rows: { c: [celle html], act: attributi della riga }
     if (!rows.length) return '<div class="notice">' + esc(empty) + '</div>';
