@@ -1330,7 +1330,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
   }
   function ecLib() { // la libreria si scarica una volta sola, al primo grafico
     if (EC.lib) return EC.lib;
-    if (EC.giu) return Promise.reject(new Error('echarts')); // non scaricata (niente rete): si riprova solo quando torna internet
+    if (EC.giu && Date.now() - EC.giu < 30000) return Promise.reject(new Error('echarts')); // non scaricata: si riprova quando torna internet, o comunque dopo 30 secondi
     EC.lib = new Promise(function (ok, ko) { ecDopo(function () {
       var s = document.createElement('script'); s.src = 'lib/echarts-5.5.0.min.js'; s.async = true;
       s.onload = function () { // primo disegno dopo i caratteri dell'app, così le scritte nel grafico escono giuste
@@ -1343,8 +1343,8 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     }); });
     return EC.lib;
   }
-  function ecGiu() { EC.lib = null; EC.giu = true; }
-  window.addEventListener('online', function () { if (EC.giu) { EC.giu = false; ecMount($('#view')); } });
+  function ecGiu() { EC.lib = null; EC.giu = Date.now(); }
+  window.addEventListener('online', function () { if (EC.giu) { EC.giu = 0; ecMount($('#view')); } });
   // prima (html) = cosa si vede finché ECharts non è pronto, per esempio il disegno di oggi: la pagina non salta e non resta un buco
   // (scelta di Torcio per la Home: si apre come sempre, i grafici arrivano quando sono pronti)
   function ecBox(name, data, h, label, prima) {
@@ -1359,9 +1359,13 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
         var name = el.getAttribute('data-ec'), raw = el.getAttribute('data-ed') || 'null', def = EC_DEFS[name], key = name + '#' + i;
         if (!el.isConnected || el._ec || !def) return;
         var again = EC.seen[key] === raw; EC.seen[key] = raw; // stessi numeri di prima (la pagina si è solo ridisegnata): niente animazione
+        var prima = el.innerHTML, o, c;
+        try { o = def(JSON.parse(raw), EC.k); } catch (e) { return; } // dati strani: resta il disegno di prima, gli altri grafici vanno avanti
+        o.animation = !again;
+        if (el.closest('button, a')) o.tooltip = { show: false }; // nei riquadri che si toccano per aprire la pagina: il tocco apre la pagina, niente fumetto
         el.innerHTML = ''; // via il disegno provvisorio
-        var c = ec.init(el, 'nm'), o = def(JSON.parse(raw), EC.k); o.animation = !again;
-        c.setOption(o); el._ec = c; EC.live.push(c);
+        try { c = ec.init(el, 'nm'); c.setOption(o); } catch (e) { try { if (c) c.dispose(); } catch (e2) { } el.innerHTML = prima; return; }
+        el._ec = c; EC.live.push(c);
         if (window.ResizeObserver) { c._ro = new ResizeObserver(function () { try { c.resize(); } catch (e) { } }); c._ro.observe(el); } // il riquadro cambia misura (girando il telefono, sistemando la pagina)
       });
     }, function () {
@@ -1369,7 +1373,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     });
   }
   var EC_MM = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
-  function ecMese(v) { var d = new Date(v); return EC_MM[d.getUTCMonth()] + ' ’' + String(d.getUTCFullYear()).slice(2); }
+  function ecMese(v) { var d = new Date(v); return EC_MM[d.getMonth()] + ' ’' + String(d.getFullYear()).slice(2); } // ECharts legge «aaaa-mm-gg» nell'ora del telefono
   function ecLeg(n) { return { bottom: 0, icon: 'circle', itemWidth: 8, itemHeight: 8, itemGap: 8, textStyle: { fontSize: n || 11 } }; }
   // Le ricette dei grafici: aspetti scelti da Torcio il 2/12/2026 nell'anteprima (1B 2B 3C 4C 5C 6B 7A)
   var EC_DEFS = {
@@ -1850,7 +1854,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       '<span class="big">' + (cur.sum ? esc(fmtEuro(cur.sum, true)) : cur.n + ' <small>' + (cur.n === 1 ? 'lavoro' : 'lavori') + '</small>') + '</span>' +
       '<span class="cap">' + (cur.sum ? cur.n + (cur.n === 1 ? ' lavoro fatto' : ' lavori fatti') + ' a ' + meseNome : 'Fatti a ' + meseNome) + '</span>' +
       ecBox('mesi', { l: mStats.map(function (x) { return x.label; }), v: mStats.map(function (x) { return x.n; }) }, 120, 'Lavori fatti: ' + mStats.map(function (x) { return x.label + ' ' + x.n; }).join(', '),
-        barsSvg(mStats.map(function (x) { return { n: x.n, sum: 0 }; }))) + '<span class="cap">Ultimi 6 mesi · la riga gialla è la media</span></button>' +
+        barsSvg(mStats.map(function (x) { return { n: x.n, sum: 0 }; })) + '<div class="axis"><span>' + mStats[0].label + '</span><span>' + mStats[mStats.length - 1].label + '</span></div>') + '<span class="cap">Ultimi 6 mesi · la riga gialla è la media</span></button>' +
       '</div>'; }
 
     function oggi() {
@@ -2856,9 +2860,9 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     var x0 = isoToUTC(l[0].d), x1 = isoToUTC(l[l.length - 1].d), y0 = l[0].o, y1 = l[l.length - 1].o, ymin = Math.min.apply(null, l.map(function (p) { return p.o; })), ymax = Math.max.apply(null, l.map(function (p) { return p.o; }));
     var X = function (d) { return x1 > x0 ? (isoToUTC(d) - x0) / (x1 - x0) * 290 + 5 : 150; }, Y = function (o) { return ymax > ymin ? 85 - (o - ymin) / (ymax - ymin) * 75 : 50; };
     var anni = (x1 - x0) / (365 * 864e5), perAnno = anni > 0.2 ? Math.round((y1 - y0) / anni) : null;
-    return ecBox('ore', { p: l.map(function (p) { return [p.d, p.o]; }), pa: perAnno }, perAnno != null ? 200 : 180, 'Ore motore: da ' + fmtNum(y0) + ' a ' + fmtNum(y1) + ' ore', '<svg viewBox="0 0 300 92" class="sb-chart" aria-hidden="true"><polyline fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" points="' + l.map(function (p) { return X(p.d).toFixed(1) + ',' + Y(p.o).toFixed(1); }).join(' ') + '"/>' +
+    return ecBox('ore', { p: l.map(function (p) { return [p.d, p.o]; }), pa: perAnno }, perAnno != null ? 200 : 180, 'Ore motore: da ' + fmtNum(y0) + ' a ' + fmtNum(y1) + ' ore' + (perAnno != null ? ', circa ' + fmtNum(perAnno) + ' ore l’anno' : ''), '<svg viewBox="0 0 300 92" class="sb-chart" aria-hidden="true"><polyline fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" points="' + l.map(function (p) { return X(p.d).toFixed(1) + ',' + Y(p.o).toFixed(1); }).join(' ') + '"/>' +
       l.map(function (p) { return '<circle cx="' + X(p.d).toFixed(1) + '" cy="' + Y(p.o).toFixed(1) + '" r="3" fill="var(--accent)"/>'; }).join('') + '</svg>' +
-      '<div class="axis"><span>' + esc(fmtDate(l[0].d)) + ' · ' + esc(fmtNum(y0)) + ' h</span><span>' + esc(fmtDate(l[l.length - 1].d)) + ' · ' + esc(fmtNum(y1)) + ' h</span></div>') +
+      '<div class="axis"><span>' + esc(fmtDate(l[0].d)) + ' · ' + esc(fmtNum(y0)) + ' h</span><span>' + esc(fmtDate(l[l.length - 1].d)) + ' · ' + esc(fmtNum(y1)) + ' h</span></div>' + (perAnno != null ? '<p class="cap" style="margin:4px 0 0">Circa ' + fmtNum(perAnno) + ' ore l’anno.</p>' : '')) +
       '<p class="cap" style="margin:8px 0 0">' + l.length + ' letture, dal ' + esc(fmtDate(l[0].d)) + ' al ' + esc(fmtDate(l[l.length - 1].d)) + '. Per i motori conta quello con più ore.</p>';
   }
   function sbMotoriTab(b) {
@@ -6971,9 +6975,9 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
   function rpBlock(id, t, z, d, html) { return { id: id, t: t, z: z, d: d, h: function () { return html; } }; }
   function rpTab(id, t, html) { return rpBlock(id, t, ['m', 'l'], 'l', html); }
   function rpKpi(t, v, sub, cls) { return rpBlock('k_' + gqNorm(t).replace(/ /g, '_'), t, ['s', 'm'], 's', '<div class="dash"><h3>' + esc(t) + '</h3><div class="kpi' + (cls ? ' t-' + cls : '') + '">' + v + '</div>' + (sub ? '<div class="mini-l">' + esc(sub) + '</div>' : '') + '</div>'); }
-  function rpBars(title, note, rows, empty) { // rows: [etichetta, valore, testo]
+  function rpBars(title, note, rows, empty, quote) { // rows: [etichetta, valore, testo]; quote: i valori sono parti da 0 a 1 (il binario è il pieno)
     var mx = Math.max.apply(null, rows.map(function (r) { return r[1]; }).concat([0]));
-    var den = mx <= 1 ? 1 : mx; // quote (0-1): il binario è il pieno; numeri: il binario è il più grande
+    var den = quote ? 1 : mx; // quote: il binario è il pieno; numeri: il binario è il più grande
     var prima = rows.map(function (r) { // il disegno di prima, finché ECharts non è pronto
       return '<div class="brow"><span title="' + esc(r[0]) + '">' + esc(r[0]) + '</span><div class="bar"><i style="width:' + (den ? Math.round(r[1] / den * 100) : 0) + '%"></i></div><span>' + esc(r[2]) + '</span></div>';
     }).join('');
@@ -7095,7 +7099,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     var ring = rpBlock('g_posti_anello', 'Posti vostri: occupati e liberi', ['s', 'm', 'l'], 'm', '<div class="dash"><h3>Posti vostri <small>occupati e liberi</small></h3>' +
       ecBox('porto', { occ: ps.occupato, lib: ps.libero }, 200, tot ? ps.occupato + ' posti vostri occupati e ' + ps.libero + ' liberi su ' + tot : 'Nessun posto vostro segnato') + '</div>');
     ring.nuovo = '2026-12-02'; B.splice(4, 0, ring); // grafico ECharts (2/12/2026): compare anche a chi aveva già sistemato la pagina
-    B.push(rpBars('Posti vostri occupati', 'per zona', zone.map(function (z) { return [z.zona, z.nostri ? z.occupati / z.nostri : 0, z.occupati + '/' + z.nostri]; }), 'Nessun posto vostro segnato sulla mappa del porto'),
+    B.push(rpBars('Posti vostri occupati', 'per zona', zone.map(function (z) { return [z.zona, z.nostri ? z.occupati / z.nostri : 0, z.occupati + '/' + z.nostri]; }), 'Nessun posto vostro segnato sulla mappa del porto', true),
       rpCols('Vari e alaggi', 'prossimi 6 mesi', ms, byM));
     var h = secH('Contratti in scadenza (' + ct.length + ')');
     h += rpTable([['Cliente'], ['Barca'], ['Posto'], ['Fine contratto'], ['Stato']], ct.map(function (x) {
