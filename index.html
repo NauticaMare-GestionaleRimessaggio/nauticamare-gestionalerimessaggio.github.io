@@ -6975,7 +6975,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     var mx = Math.max.apply(null, rows.map(function (r) { return r[1]; }).concat([0]));
     var den = mx <= 1 ? 1 : mx; // quote (0-1): il binario è il pieno; numeri: il binario è il più grande
     var prima = rows.map(function (r) { // il disegno di prima, finché ECharts non è pronto
-      return '<div class="brow"><span title="' + esc(r[0]) + '">' + esc(r[0]) + '</span><div class="bar"><i style="width:' + (mx ? Math.round(r[1] / mx * 100) : 0) + '%"></i></div><span>' + esc(r[2]) + '</span></div>';
+      return '<div class="brow"><span title="' + esc(r[0]) + '">' + esc(r[0]) + '</span><div class="bar"><i style="width:' + (den ? Math.round(r[1] / den * 100) : 0) + '%"></i></div><span>' + esc(r[2]) + '</span></div>';
     }).join('');
     return rpBlock('g_' + gqNorm(title).replace(/ /g, '_'), title, ['m', 'l'], 'm', '<div class="dash"><h3>' + esc(title) + (note ? ' <small>' + esc(note) + '</small>' : '') + '</h3>' + (rows.length ?
       ecBox('barre', { r: rows.map(function (r) { return [String(r[0]), den ? r[1] / den : 0, String(r[2])]; }) }, rows.length * 32 + 8, rows.map(function (r) { return r[0] + ' ' + r[2]; }).join(', '), prima)
