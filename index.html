@@ -7010,7 +7010,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       rpKpi('Contratti in scadenza', String(ct.length), 'entro 60 giorni', ct.length ? 'soon' : '')];
     var ring = rpBlock('g_posti_anello', 'Posti vostri: occupati e liberi', ['s', 'm', 'l'], 'm', '<div class="dash"><h3>Posti vostri <small>occupati e liberi</small></h3>' +
       ecBox('porto', { occ: ps.occupato, lib: ps.libero }, 200, tot ? ps.occupato + ' posti vostri occupati e ' + ps.libero + ' liberi su ' + tot : 'Nessun posto vostro segnato') + '</div>');
-    ring.nuovo = '2026-12-02'; B.splice(1, 0, ring); // grafico ECharts (2/12/2026): compare anche a chi aveva già sistemato la pagina
+    ring.nuovo = '2026-12-02'; B.splice(4, 0, ring); // grafico ECharts (2/12/2026): compare anche a chi aveva già sistemato la pagina
     B.push(rpBars('Posti vostri occupati', 'per zona', zone.map(function (z) { return [z.zona, z.nostri ? z.occupati / z.nostri : 0, z.occupati + '/' + z.nostri]; }), 'Nessun posto vostro segnato sulla mappa del porto'),
       rpCols('Vari e alaggi', 'prossimi 6 mesi', ms, byM));
     var h = secH('Contratti in scadenza (' + ct.length + ')');
