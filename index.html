@@ -3132,20 +3132,29 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
   function moFill(f, x) {
     var nm = f.querySelector('#f-mon'); if (nm && aiStr(x.nome)) nm.value = aiStr(x.nome).slice(0, 60);
     var box = f.querySelector('#f-moR'), lav = aiStr(x.lavorazione);
-    if (lav) { var vuote = Array.prototype.every.call(box.querySelectorAll('.mo-t'), function (i) { return !i.value.trim(); }); if (vuote) box.innerHTML = ''; box.insertAdjacentHTML('beforeend', moRiga({ t: lav })); Array.prototype.forEach.call(box.querySelectorAll('.mo-r'), moHint); }
+    if (lav) { box.innerHTML = moRiga({ t: lav }); Array.prototype.forEach.call(box.querySelectorAll('.mo-r'), moHint); } // sostituisce sempre: un foglio = un modello
     var rb = f.querySelector('#f-moRc'); rb.innerHTML = '';
     (Array.isArray(x.ricambi) ? x.ricambi : []).forEach(function (r) { if (aiStr(r.descrizione)) rb.insertAdjacentHTML('beforeend', moRic({ qta: num(r.quantita) || 1, nome: aiStr(r.descrizione), codice: aiStr(r.codice) })); });
     var nt = f.querySelector('#f-mono'); if (nt && aiStr(x.note)) nt.value = aiStr(x.note).slice(0, 600);
   }
+  function moHaScritto(f) { // c'è già qualcosa scritto a mano nel modulo?
+    var q = function (sel) { return Array.prototype.some.call(f.querySelectorAll(sel), function (i) { return i.value.trim(); }); };
+    return q('.mo-t') || q('.mo-rn') || !!(f.querySelector('#f-mono') && f.querySelector('#f-mono').value.trim());
+  }
   async function moFromPhoto(f) {
+    var bt = f.querySelector('#f-moF'), st = f.querySelector('#f-moAi');
+    if (bt.disabled) return;
+    if (!aiOn()) { toast(aiErrMsg({ code: 'ai_off' }), true); return; }
+    if (moHaScritto(f) && !f._moFoglio && !confirm('Nel modulo c’è già qualcosa di scritto. Lo sostituisco con quello che leggo dal foglio?')) return;
     var file = await pickPhoto(true); if (!file) return;
-    var st = f.querySelector('#f-moAi'); st.hidden = false; st.textContent = 'Leggo il foglio…';
+    bt.disabled = true; st.hidden = false; st.textContent = 'Leggo il foglio…';
     try {
       var r = await aiAsk(await fileToDataUrl(file, 1800), AI_MODELLO) || {}, l = (Array.isArray(r.lavori) ? r.lavori : []).filter(function (x) { return x && (aiStr(x.nome) || (x.ricambi || []).length); });
       if (!l.length) { st.textContent = 'Non ho trovato lavori nel foglio: prova più vicino e con più luce.'; return; }
       f._moFoglio = l; moFill(f, l[0]);
       st.innerHTML = 'Letto: controlla bene nomi e codici (dove non ero sicuro c’è «?») e premi Salva.' + (l.length > 1 ? '<br>Nel foglio ci sono ' + l.length + ' lavori, ora vedi il primo. Per caricare un altro: ' + l.map(function (x, i) { return '<button type="button" class="link mo-pick" data-i="' + i + '" style="padding:4px 0;display:block">' + esc(aiStr(x.nome) || 'Lavoro ' + (i + 1)) + '</button>'; }).join('') + '<br>Salva ogni modello, poi rifai «Leggi da un foglio» per gli altri.' : '');
     } catch (e) { st.hidden = true; toast(aiErrMsg(e), true); }
+    finally { bt.disabled = false; }
   }
   function moHint(r) {
     var t = r.querySelector('.mo-t').value, h = r.querySelector('.mo-h'), o = t.trim() ? moOre(t) : null;
@@ -3157,7 +3166,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     var ks = (S.kit || []).slice().sort(byName);
     openSheet({ title: isNew ? 'Nuovo modello' : m.nome, submitLabel: 'Salva',
       body: field(lab('f-mon', 'Nome del modello'), inp('f-mon', m.nome, 'type="text" required maxlength="60" autocapitalize="sentences" placeholder="es. Tagliando entrobordo"')) +
-        (aiOn() ? '<button type="button" class="btn sec self-start" id="f-moF" style="margin-bottom:6px">✨ Leggi da un foglio (foto)</button><p class="cap" id="f-moAi" hidden style="margin:0 0 12px"></p>' : '') +
+        '<button type="button" class="btn sec self-start" id="f-moF" style="margin-bottom:6px">✨ Leggi da un foglio (foto)</button><p class="cap" id="f-moAi" hidden style="margin:0 0 12px"></p>' +
         '<div class="lbl">Lavorazioni e ore</div><div id="f-moR">' + (m.voci || []).map(moRiga).join('') + '</div>' +
         '<button type="button" class="link self-start" id="f-moA" style="margin:0 0 12px">＋ Aggiungi una lavorazione</button>' +
         '<p class="cap" style="margin:0 0 12px">Sotto ogni lavorazione vedi quante ore ci mettete di solito, dalle mansioni delle schede lavoro (sommate per barca). Se lo scritto è diverso, «usa» le prende.</p>' +
@@ -3171,7 +3180,8 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
         var box = f.querySelector('#f-moR');
         Array.prototype.forEach.call(box.querySelectorAll('.mo-r'), moHint);
         f.querySelector('#f-moA').addEventListener('click', function () { box.insertAdjacentHTML('beforeend', moRiga()); var l = box.querySelectorAll('.mo-t'); l[l.length - 1].focus(); });
-        var bf = f.querySelector('#f-moF'); if (bf) { bf.addEventListener('click', function () { moFromPhoto(f); }); f.querySelector('#f-moAi').addEventListener('click', function (e) { var b = e.target.closest('.mo-pick'); if (b && f._moFoglio) moFill(f, f._moFoglio[+b.getAttribute('data-i')]); }); }
+        f.querySelector('#f-moF').addEventListener('click', function () { moFromPhoto(f); });
+        f.querySelector('#f-moAi').addEventListener('click', function (e) { var b = e.target.closest('.mo-pick'); if (b && f._moFoglio) moFill(f, f._moFoglio[+b.getAttribute('data-i')]); });
         var rb = f.querySelector('#f-moRc');
         f.querySelector('#f-moRa').addEventListener('click', function () { rb.insertAdjacentHTML('beforeend', moRic()); var l = rb.querySelectorAll('.mo-rq'); l[l.length - 1].focus(); });
         rb.addEventListener('click', function (e) { var x = e.target.closest('.mo-rx'); if (x) x.closest('.mo-rc').remove(); });
