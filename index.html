@@ -3127,7 +3127,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       '<button type="button" class="link mo-rx" aria-label="Togli" style="font-size:20px">×</button></div>' +
       '<div class="field" style="margin:6px 0 0"><input type="text" class="mo-rk" value="' + esc(v.codice || '') + '" placeholder="Codice (es. 22030848)" aria-label="Codice" style="padding:8px 10px"></div></div>';
   }
-  function moRicTxt(r) { return fmtNum(num(r.qta) || 1) + ' ' + r.nome + (r.codice ? ' (cod. ' + r.codice + ')' : ''); }
+  function moRicTxt(r) { return fmtNum(num(r.qta) || 1, 2) + ' ' + r.nome + (r.codice ? ' (cod. ' + r.codice + ')' : ''); }
   function moHint(r) {
     var t = r.querySelector('.mo-t').value, h = r.querySelector('.mo-h'), o = t.trim() ? moOre(t) : null;
     h.innerHTML = t.trim() ? esc(moOreTxt(o)) + (o ? ' · <button type="button" class="link mo-usa" data-h="' + o.h + '" style="padding:0">usa</button>' : '') : '';
@@ -3140,10 +3140,10 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       body: field(lab('f-mon', 'Nome del modello'), inp('f-mon', m.nome, 'type="text" required maxlength="60" autocapitalize="sentences" placeholder="es. Tagliando entrobordo"')) +
         '<div class="lbl">Lavorazioni e ore</div><div id="f-moR">' + (m.voci || []).map(moRiga).join('') + '</div>' +
         '<button type="button" class="link self-start" id="f-moA" style="margin:0 0 12px">＋ Aggiungi una lavorazione</button>' +
+        '<p class="cap" style="margin:0 0 12px">Sotto ogni lavorazione vedi quante ore ci mettete di solito, dalle mansioni delle schede lavoro (sommate per barca). Se lo scritto è diverso, «usa» le prende.</p>' +
         '<div class="lbl">Ricambi con codice (facoltativo)</div><div id="f-moRc">' + (m.ricambi || []).map(moRic).join('') + '</div>' +
         '<button type="button" class="link self-start" id="f-moRa" style="margin:0 0 12px">＋ Aggiungi un ricambio</button>' +
         field(lab('f-mono', 'Note'), '<textarea id="f-mono" rows="3" maxlength="600" placeholder="es. Mano d’opera € 520. Fare preventivo.">' + esc(m.note || '') + '</textarea>', 'Qui puoi scrivere anche gli euro: nell’app non ci sono prezzi.') +
-        '<p class="cap" style="margin:0 0 12px">Sotto ogni lavorazione vedi quante ore ci mettete di solito, dalle mansioni delle schede lavoro (sommate per barca). Se lo scritto è diverso, «usa» le prende.</p>' +
         (ks.length ? field(lab('f-mok', 'Kit di ricambi (facoltativo)'), '<select id="f-mok">' + opts([['', '— nessuno —']].concat(ks.map(function (k) { return [k.id, k.nome + ' (' + (k.righe || []).length + ' pezzi)']; })), m.kit || '') + '</select>', 'I pezzi del kit finiscono nei dettagli della prima lavorazione, da preparare.') : ''),
       deleteLabel: 'Elimina il modello', deleteText: 'Elimini il modello ' + (m.nome || '') + '. Le lavorazioni già create non cambiano.',
       onDelete: isNew ? null : async function () { if (await moSalva(moList().filter(function (x) { return x.id !== m.id; }))) { toast('Modello eliminato'); moLista(); } },
