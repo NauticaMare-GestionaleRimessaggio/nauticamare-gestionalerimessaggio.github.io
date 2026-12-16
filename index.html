@@ -3135,7 +3135,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     if (lav) { box.innerHTML = moRiga({ t: lav }); Array.prototype.forEach.call(box.querySelectorAll('.mo-r'), moHint); } // sostituisce sempre: un foglio = un modello
     var rb = f.querySelector('#f-moRc'); rb.innerHTML = '';
     (Array.isArray(x.ricambi) ? x.ricambi : []).forEach(function (r) { if (aiStr(r.descrizione)) rb.insertAdjacentHTML('beforeend', moRic({ qta: num(r.quantita) || 1, nome: aiStr(r.descrizione), codice: aiStr(r.codice) })); });
-    var nt = f.querySelector('#f-mono'); if (nt && aiStr(x.note)) nt.value = aiStr(x.note).slice(0, 600);
+    var nt = f.querySelector('#f-mono'); if (nt) nt.value = aiStr(x.note).slice(0, 600); // sempre: un lavoro = un modello, niente note del lavoro prima
   }
   function moHaScritto(f) { // c'è già qualcosa scritto a mano nel modulo?
     var q = function (sel) { return Array.prototype.some.call(f.querySelectorAll(sel), function (i) { return i.value.trim(); }); };
@@ -11250,9 +11250,10 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       (S.canWrite ? '<button type="button" class="btn" data-act="kit-new" style="width:100%;margin-top:12px">' + I.plus + 'Nuovo kit</button>' : '') });
   }
   function kitSheet(k) {
-    var isNew = !k; k = k || { righe: [] };
+    var isNew = !k; k = k || { righe: [] }; KIT_FOGLIO = null;
     openSheet({ title: isNew ? 'Nuovo kit' : 'Kit', item: k,
       body: field(lab('f-kn', 'Nome del kit'), inp('f-kn', k.nome, 'type="text" required autocapitalize="sentences" placeholder="es. Tagliando Yamaha F150"')) +
+        '<button type="button" class="btn sec self-start" id="f-kF" data-act="kit-foto" style="margin-bottom:6px">✨ Leggi da un foglio (foto)</button><p class="cap" id="f-kAi" hidden style="margin:0 0 12px"></p>' +
         rcBlock(k.righe, { lbl: 'Pezzi del kit', add: 'Aggiungi pezzo', more: 'Aggiungi un altro pezzo', noKit: true, hint: 'Scegli i pezzi dal magazzino e la quantità per un tagliando.' }) +
         field(lab('f-knote', 'Note (facoltative)'), '<textarea id="f-knote" placeholder="es. per i motori dal 2015 in poi">' + esc(k.note || '') + '</textarea>'),
       deleteLabel: 'Elimina il kit', deleteText: 'Elimini il kit ' + (k.nome || '') + '. Le mansioni già segnate non cambiano.',
@@ -11268,6 +11269,35 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
         if (!(await w(function () { return isNew ? r.set(data) : r.update(data); }))) return false;
         toast(isNew ? 'Kit creato' : 'Kit salvato'); return true;
       } });
+  }
+  // Dal foglio a mano: l'AI legge la foto e riempie il kit; non salva mai da sola, controlli tu e premi Salva
+  var KIT_FOGLIO = null;
+  function kitFill(f, x) {
+    var nm = f.querySelector('#f-kn'); if (nm && aiStr(x.nome)) nm.value = aiStr(x.nome).slice(0, 60);
+    var box = f.querySelector('#rc-box'); box.innerHTML = '';
+    (Array.isArray(x.ricambi) ? x.ricambi : []).forEach(function (r) {
+      var d = aiStr(r.descrizione), c = aiStr(r.codice); if (!d && !c) return;
+      var m = c && magByCode(c); // se il codice è in magazzino uso il suo nome: così il pezzo si scala dal magazzino
+      box.insertAdjacentHTML('beforeend', rcRow({ nome: m ? m.nome : d + (c ? ' (cod. ' + c + ')' : ''), qta: num(r.quantita) || 1 }));
+    });
+    var nt = f.querySelector('#f-knote'); if (nt) nt.value = aiStr(x.note).slice(0, 600); // sempre: un elenco = un kit, niente note dell'elenco prima
+    var ad = $('#rc-add'); if (ad) ad.innerHTML = I.plus + esc(ad.getAttribute('data-more') || 'Aggiungi un altro ricambio');
+  }
+  async function kitFromPhoto(f) {
+    var bt = f.querySelector('#f-kF'), st = f.querySelector('#f-kAi');
+    if (bt.disabled) return;
+    if (!aiOn()) { toast(aiErrMsg({ code: 'ai_off' }), true); return; }
+    var scritto = Array.prototype.some.call(f.querySelectorAll('.rc-n'), function (i) { return i.value.trim(); }) || (f.querySelector('#f-knote') && f.querySelector('#f-knote').value.trim());
+    if (scritto && !KIT_FOGLIO && !confirm('Nel kit c’è già qualcosa di scritto. Lo sostituisco con quello che leggo dal foglio?')) return;
+    var file = await pickPhoto(true); if (!file) return;
+    bt.disabled = true; st.hidden = false; st.textContent = 'Leggo il foglio…';
+    try {
+      var r = await aiAsk(await fileToDataUrl(file, 1800), AI_MODELLO) || {}, l = (Array.isArray(r.lavori) ? r.lavori : []).filter(function (x) { return x && (x.ricambi || []).length; });
+      if (!l.length) { st.textContent = 'Non ho trovato ricambi nel foglio: prova più vicino e con più luce.'; return; }
+      KIT_FOGLIO = l; kitFill(f, l[0]);
+      st.innerHTML = 'Letto: controlla bene nomi, quantità e codici (dove non ero sicuro c’è «?») e premi Salva.' + (l.length > 1 ? '<br>Nel foglio ci sono ' + l.length + ' elenchi, ora vedi il primo. Per caricare un altro: ' + l.map(function (x, i) { return '<button type="button" class="link" data-act="kit-pick" data-i="' + i + '" style="padding:4px 0;display:block">' + esc(aiStr(x.nome) || 'Elenco ' + (i + 1)) + '</button>'; }).join('') + 'Salva ogni kit, poi rifai «Leggi da un foglio» per gli altri.' : '');
+    } catch (e) { st.hidden = true; toast(aiErrMsg(e), true); }
+    finally { bt.disabled = false; }
   }
   function kitApply(sel) {
     var k = (S.kit || []).find(function (x) { return x.id === sel.value; }); sel.value = ''; if (!k) return;
@@ -13630,6 +13660,8 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       case 'ai-fill': aiFill(t.closest('form'), t.getAttribute('data-k')); break;
       case 'boat-ai-off': V.boatAi = null; var bl0 = $('#boat-list'); if (bl0) bl0.innerHTML = boatListHtml(); break;
       case 'rc-photo': rcFromPhoto(); break;
+      case 'kit-foto': kitFromPhoto(t.closest('form')); break;
+      case 'kit-pick': if (KIT_FOGLIO) kitFill(t.closest('form'), KIT_FOGLIO[+t.getAttribute('data-i')]); break;
       case 'prev-ai': prevFromPhoto(); break;
       case 'mag-find': scanMove(null, 'find'); break;
       case 'et-sce': x = S.mag.find(function (a) { return a.id === id; }); if (x) { var etm = t.getAttribute('data-modo'); closeSheet(); setTimeout(function () { if (etm === 'find' || !S.canWrite) magSheet(x); else movSheet(x); }, 30); } break;
