@@ -3128,6 +3128,25 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       '<div class="field" style="margin:6px 0 0"><input type="text" class="mo-rk" value="' + esc(v.codice || '') + '" placeholder="Codice (es. 22030848)" aria-label="Codice" style="padding:8px 10px"></div></div>';
   }
   function moRicTxt(r) { return fmtNum(num(r.qta) || 1, 2) + ' ' + r.nome + (r.codice ? ' (cod. ' + r.codice + ')' : ''); }
+  // Dal foglio a mano: l'AI legge la foto e riempie il modulo; non salva mai da sola, controlli tu e premi Salva
+  function moFill(f, x) {
+    var nm = f.querySelector('#f-mon'); if (nm && aiStr(x.nome)) nm.value = aiStr(x.nome).slice(0, 60);
+    var box = f.querySelector('#f-moR'), lav = aiStr(x.lavorazione);
+    if (lav) { var vuote = Array.prototype.every.call(box.querySelectorAll('.mo-t'), function (i) { return !i.value.trim(); }); if (vuote) box.innerHTML = ''; box.insertAdjacentHTML('beforeend', moRiga({ t: lav })); Array.prototype.forEach.call(box.querySelectorAll('.mo-r'), moHint); }
+    var rb = f.querySelector('#f-moRc'); rb.innerHTML = '';
+    (Array.isArray(x.ricambi) ? x.ricambi : []).forEach(function (r) { if (aiStr(r.descrizione)) rb.insertAdjacentHTML('beforeend', moRic({ qta: num(r.quantita) || 1, nome: aiStr(r.descrizione), codice: aiStr(r.codice) })); });
+    var nt = f.querySelector('#f-mono'); if (nt && aiStr(x.note)) nt.value = aiStr(x.note).slice(0, 600);
+  }
+  async function moFromPhoto(f) {
+    var file = await pickPhoto(true); if (!file) return;
+    var st = f.querySelector('#f-moAi'); st.hidden = false; st.textContent = 'Leggo il foglio…';
+    try {
+      var r = await aiAsk(await fileToDataUrl(file, 1800), AI_MODELLO) || {}, l = (Array.isArray(r.lavori) ? r.lavori : []).filter(function (x) { return x && (aiStr(x.nome) || (x.ricambi || []).length); });
+      if (!l.length) { st.textContent = 'Non ho trovato lavori nel foglio: prova più vicino e con più luce.'; return; }
+      f._moFoglio = l; moFill(f, l[0]);
+      st.innerHTML = 'Letto: controlla bene nomi e codici (dove non ero sicuro c’è «?») e premi Salva.' + (l.length > 1 ? '<br>Nel foglio ci sono ' + l.length + ' lavori, ora vedi il primo. Per caricare un altro: ' + l.map(function (x, i) { return '<button type="button" class="link mo-pick" data-i="' + i + '" style="padding:4px 0;display:block">' + esc(aiStr(x.nome) || 'Lavoro ' + (i + 1)) + '</button>'; }).join('') + '<br>Salva ogni modello, poi rifai «Leggi da un foglio» per gli altri.' : '');
+    } catch (e) { st.hidden = true; toast(aiErrMsg(e), true); }
+  }
   function moHint(r) {
     var t = r.querySelector('.mo-t').value, h = r.querySelector('.mo-h'), o = t.trim() ? moOre(t) : null;
     h.innerHTML = t.trim() ? esc(moOreTxt(o)) + (o ? ' · <button type="button" class="link mo-usa" data-h="' + o.h + '" style="padding:0">usa</button>' : '') : '';
@@ -3138,6 +3157,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     var ks = (S.kit || []).slice().sort(byName);
     openSheet({ title: isNew ? 'Nuovo modello' : m.nome, submitLabel: 'Salva',
       body: field(lab('f-mon', 'Nome del modello'), inp('f-mon', m.nome, 'type="text" required maxlength="60" autocapitalize="sentences" placeholder="es. Tagliando entrobordo"')) +
+        (aiOn() ? '<button type="button" class="btn sec self-start" id="f-moF" style="margin-bottom:6px">✨ Leggi da un foglio (foto)</button><p class="cap" id="f-moAi" hidden style="margin:0 0 12px"></p>' : '') +
         '<div class="lbl">Lavorazioni e ore</div><div id="f-moR">' + (m.voci || []).map(moRiga).join('') + '</div>' +
         '<button type="button" class="link self-start" id="f-moA" style="margin:0 0 12px">＋ Aggiungi una lavorazione</button>' +
         '<p class="cap" style="margin:0 0 12px">Sotto ogni lavorazione vedi quante ore ci mettete di solito, dalle mansioni delle schede lavoro (sommate per barca). Se lo scritto è diverso, «usa» le prende.</p>' +
@@ -3151,6 +3171,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
         var box = f.querySelector('#f-moR');
         Array.prototype.forEach.call(box.querySelectorAll('.mo-r'), moHint);
         f.querySelector('#f-moA').addEventListener('click', function () { box.insertAdjacentHTML('beforeend', moRiga()); var l = box.querySelectorAll('.mo-t'); l[l.length - 1].focus(); });
+        var bf = f.querySelector('#f-moF'); if (bf) { bf.addEventListener('click', function () { moFromPhoto(f); }); f.querySelector('#f-moAi').addEventListener('click', function (e) { var b = e.target.closest('.mo-pick'); if (b && f._moFoglio) moFill(f, f._moFoglio[+b.getAttribute('data-i')]); }); }
         var rb = f.querySelector('#f-moRc');
         f.querySelector('#f-moRa').addEventListener('click', function () { rb.insertAdjacentHTML('beforeend', moRic()); var l = rb.querySelectorAll('.mo-rq'); l[l.length - 1].focus(); });
         rb.addEventListener('click', function (e) { var x = e.target.closest('.mo-rx'); if (x) x.closest('.mo-rc').remove(); });
@@ -12481,9 +12502,9 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
         Va attivata una volta nella console di Firebase; finché non lo è, l'app lo dice e si continua a mano. */
   var ZX_URL = 'https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js', zxP = null;
   function getZX() { if (!zxP) { zxP = (window.ZXing ? Promise.resolve() : loadScript(ZX_URL)).then(function () { return window.ZXing; }); zxP.catch(function () { zxP = null; }); } return zxP; }
-  function pickPhoto() {
+  function pickPhoto(gallery) { // gallery: lascia scegliere anche dalla libreria (screenshot, foto già fatte) invece di aprire solo la fotocamera
     return new Promise(function (res) {
-      var i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.setAttribute('capture', 'environment'); i.style.display = 'none';
+      var i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; if (!gallery) i.setAttribute('capture', 'environment'); i.style.display = 'none';
       i.onchange = function () { var f = i.files && i.files[0]; i.remove(); res(f || null); }; document.body.appendChild(i); i.click();
     });
   }
@@ -12808,6 +12829,9 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     '"lunghezza": lunghezza fuori tutto stimata in metri (numero), "coloreScafo": colore dello scafo in esadecimale (es. "#ffffff"), "coloreNome": colore dello scafo in parole (es. "bianco"), ' +
     '"motore": marca dei motori se visibile (es. "Yamaha"), "motoreTipo": uno tra "Fuoribordo","Entrobordo","Entrofuoribordo", "nMotori": numero di motori visibili, ' +
     '"dettagli": altri segni distintivi in poche parole (es. "T-top nero, fascia blu")}. Non inventare: se non sei sicuro metti "" o null.';
+  var AI_MODELLO = 'Nella foto c’è un foglio scritto a mano o stampato con uno o più lavori di officina nautica (per esempio il tagliando di motori o di trasmissioni) con i ricambi e i loro codici. ' +
+    'Rispondi SOLO con un JSON: {"lavori": [{"nome": "titolo del lavoro come è scritto", "lavorazione": "il lavoro da fare, breve", "ricambi": [{"quantita": numero (1 se non scritto), "descrizione": "", "codice": ""}], "note": "mano d’opera, euro e annotazioni come sono scritte"}]}. ' +
+    'Un elemento per ogni titolo del foglio. L’unità (litri, kit, pezzi) resta nella descrizione. Non inventare: copia solo quello che leggi, i codici cifra per cifra. Se una parola o un codice non si legge bene scrivi «?» al suo posto o accanto.';
   function aiStr(v) { return v == null ? '' : String(v).trim(); }
   function hexRgb(h) { var m = /^#?([0-9a-f]{6})$/i.exec(aiStr(h)); if (!m) return null; var n = parseInt(m[1], 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
   function alnum(t) { return bpNorm(t).replace(/[^a-z0-9]/g, ''); }
