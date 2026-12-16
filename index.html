@@ -3108,7 +3108,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
         (l.length ? '<div class="group">' + l.map(function (m) {
           var k = m.kit && (S.kit || []).filter(function (x) { return x.id === m.kit; })[0];
           return '<button type="button" class="row" data-act="mo-edit" data-id="' + esc(m.id) + '"><span class="main"><span class="title">' + esc(m.nome) + '</span><span class="sub">' +
-            esc([(m.voci || []).length + ((m.voci || []).length === 1 ? ' lavorazione' : ' lavorazioni'), 'circa ' + fmtH(moTot(m)), k ? 'kit ' + k.nome : ''].filter(Boolean).join(' · ')) + '</span></span></button>'; }).join('') + '</div>'
+            esc([(m.voci || []).length + ((m.voci || []).length === 1 ? ' lavorazione' : ' lavorazioni'), 'circa ' + fmtH(moTot(m)), (m.ricambi || []).length ? (m.ricambi || []).length + ' ricambi' : '', k ? 'kit ' + k.nome : ''].filter(Boolean).join(' · ')) + '</span></span></button>'; }).join('') + '</div>'
           : '<div class="notice">Nessun modello per ora.</div>') +
         (S.canWrite ? '<button type="button" class="btn" data-act="mo-edit" style="width:100%;margin-top:12px">' + I.plus + 'Nuovo modello</button>' : '') });
   }
@@ -3119,18 +3119,30 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       '<div class="field" style="margin:0"><input type="text" inputmode="decimal" class="mo-o" value="' + (num(v.o) != null ? String(v.o).replace('.', ',') : '') + '" placeholder="ore" aria-label="Ore" style="padding:8px 10px"></div>' +
       '<button type="button" class="link mo-x" aria-label="Togli" style="font-size:20px">×</button></div><span class="cap mo-h" style="display:block;margin:4px 2px 0"></span></div>';
   }
+  function moRic(v) {
+    v = v || {};
+    return '<div class="mo-rc" style="margin-bottom:10px"><div style="display:grid;grid-template-columns:52px 1fr 36px;gap:8px;align-items:center">' +
+      '<div class="field" style="margin:0"><input type="text" inputmode="decimal" class="mo-rq" value="' + esc(v.qta == null ? '' : String(v.qta).replace('.', ',')) + '" placeholder="q.tà" aria-label="Quantità" style="padding:8px 10px"></div>' +
+      '<div class="field" style="margin:0"><input type="text" class="mo-rn" value="' + esc(v.nome || '') + '" placeholder="es. Filtro olio" aria-label="Ricambio" style="padding:8px 10px"></div>' +
+      '<button type="button" class="link mo-rx" aria-label="Togli" style="font-size:20px">×</button></div>' +
+      '<div class="field" style="margin:6px 0 0"><input type="text" class="mo-rk" value="' + esc(v.codice || '') + '" placeholder="Codice (es. 22030848)" aria-label="Codice" style="padding:8px 10px"></div></div>';
+  }
+  function moRicTxt(r) { return fmtNum(num(r.qta) || 1) + ' ' + r.nome + (r.codice ? ' (cod. ' + r.codice + ')' : ''); }
   function moHint(r) {
     var t = r.querySelector('.mo-t').value, h = r.querySelector('.mo-h'), o = t.trim() ? moOre(t) : null;
     h.innerHTML = t.trim() ? esc(moOreTxt(o)) + (o ? ' · <button type="button" class="link mo-usa" data-h="' + o.h + '" style="padding:0">usa</button>' : '') : '';
   }
   function moEdit(id) {
     if (!S.canWrite) return;
-    var m = moList().filter(function (x) { return x.id === id; })[0], isNew = !m; m = m || { nome: '', voci: [{}, {}], kit: '' };
+    var m = moList().filter(function (x) { return x.id === id; })[0], isNew = !m; m = m || { nome: '', voci: [{}, {}], kit: '', ricambi: [], note: '' };
     var ks = (S.kit || []).slice().sort(byName);
     openSheet({ title: isNew ? 'Nuovo modello' : m.nome, submitLabel: 'Salva',
       body: field(lab('f-mon', 'Nome del modello'), inp('f-mon', m.nome, 'type="text" required maxlength="60" autocapitalize="sentences" placeholder="es. Tagliando entrobordo"')) +
         '<div class="lbl">Lavorazioni e ore</div><div id="f-moR">' + (m.voci || []).map(moRiga).join('') + '</div>' +
         '<button type="button" class="link self-start" id="f-moA" style="margin:0 0 12px">＋ Aggiungi una lavorazione</button>' +
+        '<div class="lbl">Ricambi con codice (facoltativo)</div><div id="f-moRc">' + (m.ricambi || []).map(moRic).join('') + '</div>' +
+        '<button type="button" class="link self-start" id="f-moRa" style="margin:0 0 12px">＋ Aggiungi un ricambio</button>' +
+        field(lab('f-mono', 'Note'), '<textarea id="f-mono" rows="3" maxlength="600" placeholder="es. Mano d’opera € 520. Fare preventivo.">' + esc(m.note || '') + '</textarea>', 'Qui puoi scrivere anche gli euro: nell’app non ci sono prezzi.') +
         '<p class="cap" style="margin:0 0 12px">Sotto ogni lavorazione vedi quante ore ci mettete di solito, dalle mansioni delle schede lavoro (sommate per barca). Se lo scritto è diverso, «usa» le prende.</p>' +
         (ks.length ? field(lab('f-mok', 'Kit di ricambi (facoltativo)'), '<select id="f-mok">' + opts([['', '— nessuno —']].concat(ks.map(function (k) { return [k.id, k.nome + ' (' + (k.righe || []).length + ' pezzi)']; })), m.kit || '') + '</select>', 'I pezzi del kit finiscono nei dettagli della prima lavorazione, da preparare.') : ''),
       deleteLabel: 'Elimina il modello', deleteText: 'Elimini il modello ' + (m.nome || '') + '. Le lavorazioni già create non cambiano.',
@@ -3139,6 +3151,9 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
         var box = f.querySelector('#f-moR');
         Array.prototype.forEach.call(box.querySelectorAll('.mo-r'), moHint);
         f.querySelector('#f-moA').addEventListener('click', function () { box.insertAdjacentHTML('beforeend', moRiga()); var l = box.querySelectorAll('.mo-t'); l[l.length - 1].focus(); });
+        var rb = f.querySelector('#f-moRc');
+        f.querySelector('#f-moRa').addEventListener('click', function () { rb.insertAdjacentHTML('beforeend', moRic()); var l = rb.querySelectorAll('.mo-rq'); l[l.length - 1].focus(); });
+        rb.addEventListener('click', function (e) { var x = e.target.closest('.mo-rx'); if (x) x.closest('.mo-rc').remove(); });
         box.addEventListener('click', function (e) {
           var x = e.target.closest('.mo-x'); if (x) { x.closest('.mo-r').remove(); return; }
           var u = e.target.closest('.mo-usa'); if (u) { u.closest('.mo-r').querySelector('.mo-o').value = String(u.getAttribute('data-h')).replace('.', ','); }
@@ -3148,10 +3163,12 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       onSubmit: async function (f) {
         var nome = val(f, 'f-mon'), voci = [];
         Array.prototype.forEach.call(f.querySelectorAll('.mo-r'), function (r) { var t = r.querySelector('.mo-t').value.trim(); if (t) voci.push({ t: t, o: parseDec(r.querySelector('.mo-o').value) }); });
+        var ricambi = [];
+        Array.prototype.forEach.call(f.querySelectorAll('.mo-rc'), function (r) { var nm = r.querySelector('.mo-rn').value.trim(); if (nm) ricambi.push({ qta: parseDec(r.querySelector('.mo-rq').value), nome: nm, codice: r.querySelector('.mo-rk').value.trim() }); });
         if (!nome) { formErr('Scrivi il nome del modello.'); return false; }
         if (!voci.length) { formErr('Scrivi almeno una lavorazione.'); return false; }
         if (moList().some(function (x) { return x.id !== m.id && String(x.nome).toLowerCase() === nome.toLowerCase(); })) { formErr('C’è già un modello con questo nome.'); return false; }
-        var n = { id: m.id || 'm' + Date.now().toString(36), nome: nome, voci: voci, kit: f.querySelector('#f-mok') ? val(f, 'f-mok') : '' };
+        var n = { id: m.id || 'm' + Date.now().toString(36), nome: nome, voci: voci, kit: f.querySelector('#f-mok') ? val(f, 'f-mok') : '', ricambi: ricambi, note: val(f, 'f-mono') };
         var l = moList().slice(), i = -1; l.forEach(function (x, k) { if (x.id === n.id) i = k; }); if (i >= 0) l[i] = n; else l.push(n);
         var ok = await moSalva(l); if (ok) { toast(isNew ? 'Modello creato' : 'Modello salvato'); setTimeout(moLista, 0); }
         return ok;
@@ -3182,6 +3199,8 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
             oreStima: parseDec(f.querySelector('.moa-o[data-i="' + i + '"]').value), oreLavoro: null, importo: null, oreMotore: null, ricambi: [], foto: [], inizio: '', entro: '', creato: now, modificato: now });
         });
         if (!out.length) { formErr('Spunta almeno una lavorazione.'); return false; }
+        if ((m.ricambi || []).length) out[0].descr += ' Ricambi da preparare: ' + m.ricambi.map(moRicTxt).join(', ') + '.';
+        if (String(m.note || '').trim()) out[0].descr += ' Note del modello: ' + String(m.note).trim() + '.';
         if (k && (k.righe || []).length) out[0].descr += ' Ricambi da preparare (kit «' + k.nome + '»): ' + k.righe.map(function (r) { return fmtNum(num(r.qta) || 1) + ' ' + (r.um ? r.um + ' ' : '') + r.nome; }).join(', ') + '.';
         for (var i = 0; i < out.length; i++) { var rf = S.db.collection('lavori').doc(), d = out[i]; if (!(await w(function () { return rf.set(d); }))) return false; }
         toast(out.length === 1 ? 'Creata 1 lavorazione' : 'Create ' + out.length + ' lavorazioni');
