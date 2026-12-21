@@ -1,0 +1,161 @@
+/* Gesti al tocco (NM): cerchio da trascinare per confermare, trascinare sul numero, firma col dito,
+   tirare giù per aggiornare, scorrere di lato tra le schede. Un solo file, senza librerie: si può copiare così in altre app.
+   Su iPhone la vibrazione non esiste per le pagine web: al suo posto un lampo e un piccolo movimento (lampo()). */
+(function () {
+  'use strict';
+  var CSS = '' +
+    /* lampo e piccolo movimento (al posto della vibrazione) */
+    '@keyframes gt-fl{0%{filter:brightness(1.9)}100%{filter:none}}@keyframes gt-nu{0%{transform:translateY(0)}30%{transform:translateY(3px)}100%{transform:translateY(0)}}' +
+    '.gt-flash{animation:gt-fl .35s,gt-nu .25s}' +
+    /* cerchio da trascinare */
+    '.gt-sl{position:relative;height:56px;border-radius:28px;background:var(--card-2,#1A3150);overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;margin:6px 0;outline:none}' +
+    '.gt-sl:focus-visible{box-shadow:0 0 0 2px var(--accent,#2EC4B6)}' +
+    '.gt-sl-f{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--accent-bg,rgba(46,196,182,.15))}' +
+    '.gt-sl.danger .gt-sl-f{background:var(--late-bg,rgba(255,107,94,.17))}' +
+    '.gt-sl-t{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding-left:44px;font-size:.92rem;color:var(--mute,#9db0c8);pointer-events:none;white-space:nowrap}' +
+    '.gt-sl-k{position:absolute;left:4px;top:4px;width:48px;height:48px;border-radius:50%;background:var(--accent,#2EC4B6);color:var(--accent-ink,#03201D);display:flex;align-items:center;justify-content:center;touch-action:none;cursor:grab}' +
+    '.gt-sl.danger .gt-sl-k{background:var(--late,#FF6B5E);color:#fff}' +
+    '.gt-sl.ok .gt-sl-k{background:var(--ok,#4ADE9B);color:#03201D}' +
+    '.gt-sl-k svg{width:22px;height:22px}' +
+    /* numero da trascinare con + e - accanto */
+    '.gt-num{display:flex;align-items:stretch;gap:6px}.gt-num input{flex:1;min-width:0;text-align:center;touch-action:none;user-select:none;-webkit-user-select:none}' +
+    '.gt-num input.gt-drag{background:var(--card-2,#1A3150);box-shadow:0 0 0 2px var(--accent,#2EC4B6)}' +
+    '.gt-num button{flex:0 0 40px;border:0;border-radius:10px;background:var(--card-2,#1A3150);color:var(--ink,#fff);font-size:1.3rem;line-height:1;padding:0}' +
+    '.gt-num.sm button{flex-basis:30px;font-size:1.1rem}' +
+    /* firma */
+    '.gt-fi{width:100%;height:150px;background:#f4f7fa;border-radius:12px;touch-action:none;display:block}' +
+    '.gt-fi-bar{display:flex;gap:10px;align-items:center;margin-top:6px}' +
+    /* tira giù */
+    '.gt-ptr{position:fixed;left:0;right:0;top:0;z-index:60;display:flex;justify-content:center;pointer-events:none;transform:translateY(-60px);padding-top:env(safe-area-inset-top,0)}' +
+    '.gt-ptr span{margin-top:10px;background:var(--card,#11223A);color:var(--ink,#fff);border:1px solid var(--line,#26405c);padding:8px 16px;border-radius:20px;font-size:.88rem;box-shadow:0 4px 14px rgba(0,0,0,.4)}' +
+    'body{overscroll-behavior-y:contain}' +
+    /* entrata di lato tra le schede */
+    '@keyframes gt-il{from{opacity:.2;transform:translateX(28px)}to{opacity:1;transform:none}}@keyframes gt-ir{from{opacity:.2;transform:translateX(-28px)}to{opacity:1;transform:none}}' +
+    '.gt-in-l{animation:gt-il .22s ease-out}.gt-in-r{animation:gt-ir .22s ease-out}' +
+    '@media (prefers-reduced-motion:reduce){.gt-flash,.gt-in-l,.gt-in-r{animation:none}}';
+  var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+
+  var ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+
+  function lampo(el) {
+    try { if (navigator.vibrate) navigator.vibrate(25); } catch (e) { }
+    if (!el) return; el.classList.remove('gt-flash'); void el.offsetWidth; el.classList.add('gt-flash');
+    setTimeout(function () { el.classList.remove('gt-flash'); }, 450);
+  }
+
+  /* ---------- cerchio da trascinare fino in fondo ---------- */
+  function slider(host, label, danger, onDone) {
+    host.innerHTML = '<div class="gt-sl' + (danger ? ' danger' : '') + '" role="button" tabindex="0" aria-label="' + label + '. Trascina il cerchio fino in fondo, oppure premi Invio."><div class="gt-sl-f"></div><div class="gt-sl-t">' + label + '</div><div class="gt-sl-k">' + ARROW + '</div></div>';
+    var s = host.firstChild, k = s.querySelector('.gt-sl-k'), f = s.querySelector('.gt-sl-f'), x0 = null, max = 0, done = false;
+    function fin() { if (done) return; done = true; k.style.transition = 'left .15s'; k.style.left = (4 + max) + 'px'; f.style.width = '100%'; s.classList.add('ok'); lampo(s); setTimeout(function () { onDone(host); }, 120); setTimeout(function () { done = false; s.classList.remove('ok'); k.style.left = '4px'; f.style.width = '0'; }, 1500); }
+    function set(px) { px = Math.max(0, Math.min(max, px)); k.style.left = (4 + px) + 'px'; f.style.width = (px + 28) + 'px'; }
+    k.addEventListener('pointerdown', function (e) { if (done) return; x0 = e.clientX; max = Math.max(0, s.clientWidth - k.offsetWidth - 8); k.style.transition = 'none'; try { k.setPointerCapture(e.pointerId); } catch (er) { } e.preventDefault(); });
+    k.addEventListener('pointermove', function (e) { if (x0 == null) return; set(e.clientX - x0); });
+    function end() { if (x0 == null) return; var cur = parseFloat(k.style.left || '4') - 4; x0 = null; if (max > 0 && cur >= max * 0.9) fin(); else { k.style.transition = 'left .2s'; k.style.left = '4px'; f.style.width = '0'; } }
+    k.addEventListener('pointerup', end); k.addEventListener('pointercancel', end);
+    s.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); max = Math.max(0, s.clientWidth - k.offsetWidth - 8); fin(); } });
+    return s;
+  }
+  // cerca i segnaposto <div data-gt-slide="Scorri per…" data-gt-danger="1" data-gt-ev="nome"> e li trasforma in cerchi
+  function bind(root) {
+    Array.prototype.forEach.call(root.querySelectorAll('[data-gt-slide]'), function (h) {
+      if (h._gt) return; h._gt = 1;
+      slider(h, h.getAttribute('data-gt-slide'), h.hasAttribute('data-gt-danger'), function () { h.dispatchEvent(new CustomEvent('gtdone', { bubbles: true, detail: h.getAttribute('data-gt-ev') })); });
+    });
+  }
+
+  /* ---------- trascinare sul numero ---------- */
+  function dec(v, step) { var s = String(Math.round(v * 100) / 100); return step % 1 ? s.replace('.', ',') : s.replace('.', ','); }
+  function parse(t) { var n = parseFloat(String(t).replace(',', '.')); return isNaN(n) ? null : n; }
+  function num(inp, step, min, max, small) {
+    if (inp._gt) return; inp._gt = 1;
+    var box = document.createElement('span'); box.className = 'gt-num' + (small ? ' sm' : '');
+    var mn = document.createElement('button'), pl = document.createElement('button');
+    mn.type = pl.type = 'button'; mn.textContent = '\u2212'; pl.textContent = '+'; mn.setAttribute('aria-label', 'Meno'); pl.setAttribute('aria-label', 'Più');
+    inp.parentNode.insertBefore(box, inp); box.appendChild(mn); box.appendChild(inp); box.appendChild(pl);
+    function put(v) { v = Math.max(min, Math.min(max, v)); inp.value = dec(v, step); inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); }
+    function cur() { var n = parse(inp.value); return n == null ? 0 : n; }
+    mn.addEventListener('click', function () { put(cur() - step); lampo(inp); });
+    pl.addEventListener('click', function () { put(cur() + step); lampo(inp); });
+    var y0 = null, v0 = 0, drag = false, px = 0;
+    inp.addEventListener('pointerdown', function (e) { if (e.pointerType === 'mouse' && e.button !== 0) return; y0 = e.clientY; px = e.clientX; v0 = cur(); drag = false; });
+    inp.addEventListener('pointermove', function (e) {
+      if (y0 == null) return;
+      var dy = y0 - e.clientY;
+      if (!drag) { if (Math.abs(dy) < 8 || Math.abs(dy) < Math.abs(e.clientX - px)) return; drag = true; try { inp.setPointerCapture(e.pointerId); } catch (er) { } inp.blur(); inp.classList.add('gt-drag'); }
+      e.preventDefault();
+      var n = Math.round(dy / 14); put(v0 + n * step);
+    });
+    function end() { if (drag) { inp.classList.remove('gt-drag'); lampo(inp); } y0 = null; drag = false; }
+    inp.addEventListener('pointerup', end); inp.addEventListener('pointercancel', end);
+    inp.addEventListener('click', function (e) { if (drag) e.preventDefault(); });
+  }
+  // map: {selettore: [passo, minimo, massimo, piccolo]}; guarda anche le righe aggiunte dopo
+  function numScan(root, map) {
+    function run() { Object.keys(map).forEach(function (sel) { var m = map[sel]; Array.prototype.forEach.call(root.querySelectorAll(sel), function (i) { if (i.tagName === 'INPUT' && !i.disabled) num(i, m[0], m[1], m[2], m[3]); }); }); }
+    run();
+    if (window.MutationObserver) { var mo = new MutationObserver(function () { if (!root.isConnected) { mo.disconnect(); return; } run(); }); mo.observe(root, { childList: true, subtree: true }); }
+  }
+
+  /* ---------- firma col dito (immagine piccola, trasparente) ---------- */
+  function firma(host, initial, onChange) {
+    host.innerHTML = '<canvas class="gt-fi" width="480" height="150" aria-label="Firma: disegna con il dito"></canvas><div class="gt-fi-bar"><button type="button" class="btn sec gt-fi-c">Cancella firma</button><span class="cap gt-fi-o"></span></div>';
+    var c = host.querySelector('canvas'), g = c.getContext('2d'), on = false, has = false, changed = false, o = host.querySelector('.gt-fi-o');
+    g.lineWidth = 3.5; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = '#0b2540';
+    if (initial) { var im = new Image(); im.onload = function () { g.drawImage(im, 0, 0, c.width, c.height); has = true; o.textContent = 'Firma salvata'; }; im.src = initial; }
+    function p(e) { var b = c.getBoundingClientRect(); return [(e.clientX - b.left) * c.width / b.width, (e.clientY - b.top) * c.height / b.height]; }
+    c.addEventListener('pointerdown', function (e) { on = true; try { c.setPointerCapture(e.pointerId); } catch (er) { } var q = p(e); g.beginPath(); g.moveTo(q[0], q[1]); g.lineTo(q[0] + .1, q[1] + .1); g.stroke(); has = changed = true; e.preventDefault(); });
+    c.addEventListener('pointermove', function (e) { if (!on) return; var q = p(e); g.lineTo(q[0], q[1]); g.stroke(); o.textContent = 'Firma acquisita'; if (onChange) onChange(); });
+    c.addEventListener('pointerup', function () { on = false; }); c.addEventListener('pointercancel', function () { on = false; });
+    host.querySelector('.gt-fi-c').addEventListener('click', function () { g.clearRect(0, 0, c.width, c.height); has = false; changed = true; o.textContent = ''; if (onChange) onChange(); });
+    return { isEmpty: function () { return !has; }, changed: function () { return changed; }, data: function () { return has ? c.toDataURL('image/png') : ''; } };
+  }
+
+  /* ---------- tira giù per aggiornare ---------- */
+  function pull(opt) {
+    var ind = document.createElement('div'); ind.className = 'gt-ptr'; ind.innerHTML = '<span></span>'; document.body.appendChild(ind);
+    var tx = ind.firstChild, y0 = null, x0 = 0, d = 0, busy = false, active = false;
+    function show(px, txt) { ind.style.transition = 'none'; ind.style.transform = 'translateY(' + (px - 60) + 'px)'; tx.textContent = txt; }
+    function hide() { ind.style.transition = 'transform .25s'; ind.style.transform = 'translateY(-60px)'; }
+    document.addEventListener('touchstart', function (e) {
+      if (busy || e.touches.length !== 1 || (window.scrollY || document.documentElement.scrollTop) > 0 || !opt.canStart(e.target)) { y0 = null; return; }
+      y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; d = 0; active = false;
+    }, { passive: true });
+    document.addEventListener('touchmove', function (e) {
+      if (y0 == null) return;
+      var t = e.touches[0], dy = t.clientY - y0;
+      if (!active) { if (dy < 10 || Math.abs(t.clientX - x0) > dy) { if (dy < -6 || Math.abs(t.clientX - x0) > 16) y0 = null; return; } active = true; }
+      if ((window.scrollY || 0) > 0) { y0 = null; hide(); return; }
+      d = Math.min(90, dy * 0.5); show(d, d >= 45 ? 'Rilascia per aggiornare' : 'Tira giù per aggiornare');
+      if (e.cancelable) e.preventDefault();
+    }, { passive: false });
+    function end() {
+      if (y0 == null || !active) { y0 = null; return; }
+      var go = d >= 45; y0 = null; active = false;
+      if (!go) { hide(); return; }
+      busy = true; show(45, 'Aggiorno…'); lampo(tx);
+      Promise.resolve().then(function () { return opt.onRefresh(); }).catch(function () { }).then(function () {
+        var n = new Date(); show(45, 'Aggiornato alle ' + ('0' + n.getHours()).slice(-2) + ':' + ('0' + n.getMinutes()).slice(-2));
+        setTimeout(function () { hide(); busy = false; }, 900);
+      });
+    }
+    document.addEventListener('touchend', end); document.addEventListener('touchcancel', function () { y0 = null; hide(); });
+  }
+
+  /* ---------- scorrere di lato tra le schede ---------- */
+  function swipe(opt) {
+    var x0 = null, y0 = 0, t0 = 0;
+    document.addEventListener('touchstart', function (e) {
+      if (e.touches.length !== 1 || !opt.canStart(e.target, e.touches[0])) { x0 = null; return; }
+      x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
+    }, { passive: true });
+    document.addEventListener('touchend', function (e) {
+      if (x0 == null) return; var t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0; x0 = null;
+      if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.55 || Date.now() - t0 > 800) return;
+      if (dx < 0) opt.onLeft(); else opt.onRight();
+    }, { passive: true });
+  }
+  function slideIn(el, dir) { if (!el) return; var c = dir === 'l' ? 'gt-in-l' : 'gt-in-r'; el.classList.remove('gt-in-l', 'gt-in-r'); void el.offsetWidth; el.classList.add(c); setTimeout(function () { el.classList.remove(c); }, 300); }
+
+  window.GT = { slider: slider, bind: bind, num: num, numScan: numScan, firma: firma, pull: pull, swipe: swipe, slideIn: slideIn, lampo: lampo };
+})();
