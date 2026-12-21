@@ -47,7 +47,7 @@
   function slider(host, label, danger, onDone) {
     host.innerHTML = '<div class="gt-sl' + (danger ? ' danger' : '') + '" role="button" tabindex="0" aria-label="' + label + '. Trascina il cerchio fino in fondo, oppure premi Invio."><div class="gt-sl-f"></div><div class="gt-sl-t">' + label + '</div><div class="gt-sl-k">' + ARROW + '</div></div>';
     var s = host.firstChild, k = s.querySelector('.gt-sl-k'), f = s.querySelector('.gt-sl-f'), x0 = null, max = 0, done = false;
-    function fin() { if (done) return; done = true; k.style.transition = 'left .15s'; k.style.left = (4 + max) + 'px'; f.style.width = '100%'; s.classList.add('ok'); lampo(s); setTimeout(function () { onDone(host); }, 120); setTimeout(function () { done = false; s.classList.remove('ok'); k.style.left = '4px'; f.style.width = '0'; }, 1500); }
+    function fin() { if (done) return; done = true; k.style.transition = 'left .15s'; k.style.left = (4 + max) + 'px'; f.style.width = '100%'; s.classList.add('ok'); lampo(s); setTimeout(function () { onDone(host); }, 120); setTimeout(function () { done = false; s.classList.remove('ok'); k.style.transition = 'left .25s'; k.style.left = '4px'; f.style.width = '0'; }, 900); }
     function set(px) { px = Math.max(0, Math.min(max, px)); k.style.left = (4 + px) + 'px'; f.style.width = (px + 28) + 'px'; }
     k.addEventListener('pointerdown', function (e) { if (done) return; x0 = e.clientX; max = Math.max(0, s.clientWidth - k.offsetWidth - 8); k.style.transition = 'none'; try { k.setPointerCapture(e.pointerId); } catch (er) { } e.preventDefault(); });
     k.addEventListener('pointermove', function (e) { if (x0 == null) return; set(e.clientX - x0); });
@@ -73,7 +73,8 @@
     var mn = document.createElement('button'), pl = document.createElement('button');
     mn.type = pl.type = 'button'; mn.textContent = '\u2212'; pl.textContent = '+'; mn.setAttribute('aria-label', 'Meno'); pl.setAttribute('aria-label', 'Più');
     inp.parentNode.insertBefore(box, inp); box.appendChild(mn); box.appendChild(inp); box.appendChild(pl);
-    function put(v) { v = Math.max(min, Math.min(max, v)); inp.value = dec(v, step); inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); }
+    var top = Math.max(max, parse(inp.value) || 0); // un valore già salvato più alto del massimo non viene tagliato
+    function put(v) { v = Math.max(min, Math.min(top, v)); inp.value = dec(v, step); inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); }
     function cur() { var n = parse(inp.value); return n == null ? 0 : n; }
     mn.addEventListener('click', function () { put(cur() - step); lampo(inp); });
     pl.addEventListener('click', function () { put(cur() + step); lampo(inp); });

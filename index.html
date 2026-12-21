@@ -11082,11 +11082,11 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     SHEET.onDelete = o.onDelete || null;
     SHEET.foto = (o.foto || []).slice();
     var del = o.onDelete ? '<div class="danger-zone"><button type="button" class="btn danger-ghost" data-act="ask-del" id="ask-del">' + esc(o.deleteLabel || 'Elimina') + '</button>' +
-      '<div id="del-confirm" hidden><p>' + esc(o.deleteText || 'Vuoi eliminarlo definitivamente?') + '</p><div data-gt-slide="Scorri per eliminare" data-gt-danger="1" data-gt-ev="del"></div><div class="acts"><button type="button" class="btn sec" data-act="cancel-del">Annulla</button></div></div></div>' : '';
+      '<div id="del-confirm" hidden><p>' + esc(o.deleteText || 'Vuoi eliminarlo definitivamente?') + '</p>' + (window.GT ? '<div data-gt-slide="Scorri per eliminare" data-gt-danger="1" data-gt-ev="del"></div><div class="acts"><button type="button" class="btn sec" data-act="cancel-del">Annulla</button></div>' : '<div class="acts"><button type="button" class="btn sec" data-act="cancel-del">Annulla</button><button type="button" class="btn danger" data-act="do-del">Elimina definitivamente</button></div>') + '</div></div>' : '';
     var head = '<div class="sheet-head"><button type="button" class="link" data-act="close-sheet">' + (o.menu ? 'Chiudi' : 'Annulla') + '</button><h3>' + esc(o.title) + '</h3>' +
-      (o.menu || o.slide ? '<span style="width:52px"></span>' : '<button type="submit" class="link save" id="sheet-save">' + esc(o.submitLabel || 'Salva') + '</button>') + '</div>';
+      (o.menu || (o.slide && window.GT) ? '<span style="width:52px"></span>' : '<button type="submit" class="link save" id="sheet-save">' + esc(o.submitLabel || 'Salva') + '</button>') + '</div>';
     $('#sheet-root').innerHTML = '<div class="sheet-wrap" id="sheet-wrap"><form class="sheet" id="sheet-form" autocomplete="off">' + head +
-      '<div class="sheet-body">' + dettaBar(o) + o.body + '<p class="form-err" id="form-err" hidden></p>' + (o.slide ? '<div data-gt-slide="' + esc(o.slide) + '"' + (o.slideDanger ? ' data-gt-danger="1"' : '') + ' data-gt-ev="submit"></div>' : '') + del + '</div></form></div>';
+      '<div class="sheet-body">' + dettaBar(o) + o.body + '<p class="form-err" id="form-err" hidden></p>' + (o.slide && window.GT ? '<div data-gt-slide="' + esc(o.slide) + '"' + (o.slideDanger ? ' data-gt-danger="1"' : '') + ' data-gt-ev="submit"></div>' : '') + del + '</div></form></div>';
     document.body.classList.add('locked');
     var form = $('#sheet-form');
     form.addEventListener('submit', async function (e) {
