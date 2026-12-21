@@ -30,6 +30,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check-compat.js?i=1" integrity="sha384-Tsd7RAB2e2isM7pHHNFd4hZbrHBtszy6x4HCQqkLDM7PTHvRAjrMZKBOP2ntQDqc" crossorigin="anonymous"></script>
 <script src="config.js"></script>
 <script src="nm-fb.js"></script>
+<script src="gesti.js"></script>
 <script>if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { }); });</script>
 </head>
 <body>
@@ -4177,7 +4178,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
   function giroChiudi(g) {
     var c = giroConta(g), miss = c.tot - c.fatte;
     openSheet({
-      title: 'Chiudi il giro', submitLabel: 'Chiudi',
+      title: 'Chiudi il giro', submitLabel: 'Chiudi', slide: 'Scorri per chiudere il giro',
       body: '<p class="context">' + c.fatte + ' di ' + c.tot + ' barche controllate: ' + c.ok + ' OK, ' + c.pb + (c.pb === 1 ? ' con un problema' : ' con problemi') + '.</p>' +
         (miss ? '<p class="context t-soon">' + (miss === 1 ? 'Manca ancora una barca' : 'Mancano ancora ' + miss + ' barche') + ': le puoi controllare anche dopo, il giro resta nell’elenco.</p>' : ''),
       onSubmit: async function () {
@@ -7304,10 +7305,22 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     if (!rows.length) return '';
     return '<div class="group pan" style="margin-top:12px">' + rows.map(function (r) { return '<div class="kv-row"><span class="k">' + esc(r[0]) + '</span><span class="v">' + esc(r[1]) + '</span></div>'; }).join('') + '</div>';
   }
+  // Settimana: i prossimi 7 giorni del programma, con le stesse righe del giorno
+  function viewProgSett() {
+    var t = todayISO(), h = '<div class="cal-nav"><span></span><h2 style="text-transform:none">Prossimi 7 giorni</h2><span></span></div>';
+    h += '<div class="chips" role="group" aria-label="Giorno"><button type="button" data-act="prog-go" data-d="' + t + '" aria-pressed="false">Oggi</button><button type="button" data-act="prog-go" data-d="' + addDays(t, 1) + '" aria-pressed="false">Domani</button><button type="button" data-act="prog-go" data-d="sett" aria-pressed="true">Settimana</button></div>';
+    for (var k = 0; k < 7; k++) {
+      var day = addDays(t, k), list = progOf(day).sort(progSort), done = list.filter(function (x) { return x.fatto; }).length;
+      h += secH((k < 2 ? progDayLabel(day) + ' · ' + fmtDate(day) : progDayLabel(day)) + (list.length ? ' · ' + done + '/' + list.length : ''), S.canWrite ? 'prog-add-day' : '', '+ Aggiungi', ' data-d="' + day + '"');
+      h += list.length ? '<div class="group">' + list.map(function (x) { return progRow(x, list, true); }).join('') + '</div>' : '<div class="notice">Niente in programma.</div>';
+    }
+    return h;
+  }
   function viewProgramma() {
+    if (V.progDay === 'sett') return viewProgSett();
     var d = V.progDay || todayISO(), list = progOf(d), left = d === todayISO() ? progLeft(d) : [], h = '', byOra = V.progView !== 'persona';
     h += '<div class="cal-nav"><button type="button" class="icon-btn blue" data-act="prog-day" data-n="-1" aria-label="Giorno prima">' + I.left + '</button><h2>' + esc(progDayLabel(d)) + (progDayLabel(d).length < 8 ? ' · ' + esc(fmtDate(d)) : '') + '</h2><button type="button" class="icon-btn blue" data-act="prog-day" data-n="1" aria-label="Giorno dopo">' + I.right + '</button></div>';
-    h += '<div class="chips" role="group" aria-label="Giorno"><button type="button" data-act="prog-go" data-d="' + todayISO() + '" aria-pressed="' + (d === todayISO()) + '">Oggi</button><button type="button" data-act="prog-go" data-d="' + addDays(todayISO(), 1) + '" aria-pressed="' + (d === addDays(todayISO(), 1)) + '">Domani</button>' +
+    h += '<div class="chips" role="group" aria-label="Giorno"><button type="button" data-act="prog-go" data-d="' + todayISO() + '" aria-pressed="' + (d === todayISO()) + '">Oggi</button><button type="button" data-act="prog-go" data-d="' + addDays(todayISO(), 1) + '" aria-pressed="' + (d === addDays(todayISO(), 1)) + '">Domani</button><button type="button" data-act="prog-go" data-d="sett" aria-pressed="' + (d === 'sett') + '">Settimana</button>' +
       '</div><div class="chips" role="group" aria-label="Vista" style="margin-top:8px"><button type="button" data-act="prog-view" data-v="ora" aria-pressed="' + byOra + '">Per orario</button><button type="button" data-act="prog-view" data-v="persona" aria-pressed="' + !byOra + '">Per persona</button></div>';
     h += progSummary(list);
     var assT = assOggiTxt(d); if (assT) h += '<div class="notice" style="margin-top:10px">Assenti: ' + esc(assT) + '</div>';
@@ -10499,6 +10512,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     ecMount($('#view'));
     renderTop(); renderTabs(); bindFeat(); tabCheck(); usoConta();
     if (V.tab === 'misure') misUpdate();
+    if (V.gtAnim) { if (window.GT) GT.slideIn($('#view'), V.gtAnim); V.gtAnim = ''; }
     if (V.tab === 'mappa' && S.status === 'ready') { if (M.area === 'porto') { M.mounted = null; Porto.mount(); } else { M.mounted = M.mode; mapMount(); } } else M.mounted = null;
     if (S.status !== 'loading') hideSplash();
     if (fid) { var el = document.getElementById(fid); if (el) { el.focus({ preventScroll: true }); try { if (sel) el.setSelectionRange(sel[0], sel[1]); } catch (e) { } } }
@@ -11035,7 +11049,31 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
   }
 
   /* ---------- Fogli ---------- */
-  function closeSheet() { if (DT.rec) dettaStop(true); $('#sheet-root').innerHTML = ''; document.body.classList.remove('locked'); SHEET.bozza = null; SHEET.onDelete = null; SHEET.foto = []; SHEET.run = null; SHEET.op = null; SHEET.mv = null; }
+  function closeSheet() { if (DT.rec) dettaStop(true); $('#sheet-root').innerHTML = ''; document.body.classList.remove('locked'); SHEET.bozza = null; SHEET.invio = false; SHEET.onDelete = null; SHEET.foto = []; SHEET.run = null; SHEET.op = null; SHEET.mv = null; }
+  /* Gesti al tocco (gesti.js): quali numeri si trascinano. [passo, minimo, massimo, piccolo] */
+  var GT_NUM = { '#f-oreE': [0.5, 0, 24], '#f-vbk': [1, 0, 20], '#f-arrQ': [1, 0, 999], '.mo-o': [0.5, 0, 999, 1], '.mo-rq': [1, 0, 999, 1] };
+  document.addEventListener('gtdone', function (e) {
+    if (e.detail === 'del') { if (SHEET.onDelete) SHEET.onDelete(); }
+    else if (e.detail === 'submit') { var f = document.getElementById('sheet-form'); if (f) f.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); }
+  });
+  // tirare giù per aggiornare e scorrere di lato tra Oggi / Domani / Settimana (gesti.js)
+  function gtLibero(t) { return !document.body.classList.contains('locked') && S.status === 'ready' && !(t.closest && t.closest('canvas,svg,input,textarea,select,[data-gt-nopull]')); }
+  function progSwipe(dir) { // dir 1 = avanti (si scorre verso sinistra), -1 = indietro
+    var t = todayISO(), d = V.progDay || t, nx;
+    if (d === 'sett') nx = dir > 0 ? null : addDays(t, 1);
+    else if (d === t) nx = dir > 0 ? addDays(t, 1) : addDays(t, -1);
+    else if (d === addDays(t, 1)) nx = dir > 0 ? 'sett' : t;
+    else nx = addDays(d, dir);
+    if (!nx) return;
+    V.progDay = nx; V.gtAnim = dir > 0 ? 'l' : 'r'; render();
+  }
+  if (window.GT) {
+    GT.pull({ canStart: function (t) { return V.tab !== 'mappa' && gtLibero(t); }, onRefresh: function () { try { metLoad(true); } catch (e) { } render(); } });
+    GT.swipe({
+      canStart: function (t, p) { return V.tab === 'programma' && gtLibero(t) && p.clientX > 28 && p.clientX < innerWidth - 28 && !(t.closest && t.closest('.chips,[data-gt-noswipe]')); },
+      onLeft: function () { progSwipe(1); }, onRight: function () { progSwipe(-1); }
+    });
+  }
   function openSheet(o) {
     closeSheet();
     // sul sito: cancella solo l'amministratore, tranne ciò che è proprio (ownDel); ciò che si cancella va nel cestino
@@ -11044,24 +11082,27 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     SHEET.onDelete = o.onDelete || null;
     SHEET.foto = (o.foto || []).slice();
     var del = o.onDelete ? '<div class="danger-zone"><button type="button" class="btn danger-ghost" data-act="ask-del" id="ask-del">' + esc(o.deleteLabel || 'Elimina') + '</button>' +
-      '<div id="del-confirm" hidden><p>' + esc(o.deleteText || 'Vuoi eliminarlo definitivamente?') + '</p><div class="acts"><button type="button" class="btn sec" data-act="cancel-del">Annulla</button><button type="button" class="btn danger" data-act="do-del">Elimina definitivamente</button></div></div></div>' : '';
+      '<div id="del-confirm" hidden><p>' + esc(o.deleteText || 'Vuoi eliminarlo definitivamente?') + '</p>' + (window.GT ? '<div data-gt-slide="Scorri per eliminare" data-gt-danger="1" data-gt-ev="del"></div><div class="acts"><button type="button" class="btn sec" data-act="cancel-del">Annulla</button></div>' : '<div class="acts"><button type="button" class="btn sec" data-act="cancel-del">Annulla</button><button type="button" class="btn danger" data-act="do-del">Elimina definitivamente</button></div>') + '</div></div>' : '';
     var head = '<div class="sheet-head"><button type="button" class="link" data-act="close-sheet">' + (o.menu ? 'Chiudi' : 'Annulla') + '</button><h3>' + esc(o.title) + '</h3>' +
-      (o.menu ? '<span style="width:52px"></span>' : '<button type="submit" class="link save" id="sheet-save">' + esc(o.submitLabel || 'Salva') + '</button>') + '</div>';
+      (o.menu || (o.slide && window.GT) ? '<span style="width:52px"></span>' : '<button type="submit" class="link save" id="sheet-save">' + esc(o.submitLabel || 'Salva') + '</button>') + '</div>';
     $('#sheet-root').innerHTML = '<div class="sheet-wrap" id="sheet-wrap"><form class="sheet" id="sheet-form" autocomplete="off">' + head +
-      '<div class="sheet-body">' + dettaBar(o) + o.body + '<p class="form-err" id="form-err" hidden></p>' + del + '</div></form></div>';
+      '<div class="sheet-body">' + dettaBar(o) + o.body + '<p class="form-err" id="form-err" hidden></p>' + (o.slide && window.GT ? '<div data-gt-slide="' + esc(o.slide) + '"' + (o.slideDanger ? ' data-gt-danger="1"' : '') + ' data-gt-ev="submit"></div>' : '') + del + '</div></form></div>';
     document.body.classList.add('locked');
     var form = $('#sheet-form');
     form.addEventListener('submit', async function (e) {
       e.preventDefault();
       if (!o.onSubmit) return;
       var btn = $('#sheet-save'); if (btn && btn.disabled) return;
+      if (SHEET.invio) return; SHEET.invio = true; // anti doppio invio anche col cerchio (senza tasto Salva)
       $('#form-err').hidden = true; if (btn) btn.disabled = true;
       var ok = false;
       try { ok = await o.onSubmit(form); } catch (err) { ok = false; toast(errMsg(err && err.code), true); }
+      SHEET.invio = false;
       if (ok) { if (SHEET.bozza) bzVia(SHEET.bozza); closeSheet(); } else if (btn && document.getElementById('sheet-save')) btn.disabled = false;
     });
     $('#sheet-wrap').addEventListener('click', function (e) { if (e.target.id === 'sheet-wrap') closeSheet(); });
     boatPickAll(form); bavBind(form);
+    if (window.GT) { GT.bind(form); GT.numScan(form, GT_NUM); }
     if (o.onOpen) o.onOpen(form);
     dettaBind(form, o);
     if (o.bozza) bzBind(form, o.bozza);
@@ -12050,7 +12091,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       return { dF: dF, oreF: oreF, data: ricM ? addMonths(dF, ricM) : null, ore: ricO ? ((oreF != null ? oreF : num(s.oreScadenza) || 0) + ricO) : null };
     }
     openSheet({
-      title: 'Segna come fatta', submitLabel: 'Conferma', body: body,
+      title: 'Segna come fatta', submitLabel: 'Conferma', slide: 'Scorri per segnare come fatta', body: body,
       onOpen: function (f) {
         function upd() {
           var n = nextVals(f), p = $('#next-prev');
@@ -13175,6 +13216,13 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       }
     });
   }
+  // il varo è la consegna della barca in acqua: si conferma trascinando il cerchio
+  function variVaroSheet(v) {
+    var b = boatById(v.barcaId);
+    openSheet({ title: 'Varo fatto?', slide: 'Scorri per segnare il varo come fatto',
+      body: '<p class="context">' + esc(b ? boatLabel(b) : 'Barca eliminata') + (v.data ? ' · ' + esc(cap(variWhen(v))) : '') + '</p><p class="context">Il varo passa tra i movimenti fatti e la barca risulta in acqua.</p>',
+      onSubmit: async function () { await markVariDone(v); return true; } });
+  }
   async function markVariDone(v) {
     var r = S.db.collection('vari').doc(v.id);
     if (!(await w(function () { return r.update({ fatto: true, fattoIl: todayISO(), fattoDa: S.myId || '', modificato: new Date().toISOString() }); }))) return;
@@ -13443,7 +13491,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
         break;
       case 'new-vari': variSheet(null, t.getAttribute('data-boat') || V.boatId, t.getAttribute('data-date')); break;
       case 'edit-vari': x = S.vari.find(function (v) { return v.id === id; }); if (x && S.canWrite) variSheet(x); break;
-      case 'done-vari': x = S.vari.find(function (v) { return v.id === id; }); if (x) markVariDone(x); break;
+      case 'done-vari': x = S.vari.find(function (v) { return v.id === id; }); if (x) { if (x.tipo === 'varo') variVaroSheet(x); else markVariDone(x); } break;
       case 'vari-done': V.variDone = !V.variDone; render(); break;
       case 'new-mag': magSheet(null); break;
       case 'mag-shop': shopSheet(); break;
@@ -13630,7 +13678,8 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       case 'new-prog': x = t.getAttribute('data-chi'); progSheet(null, x ? { pers: x === '__squadra' ? [] : [x] } : null); break;
       case 'edit-prog': x = S.prog.find(function (q) { return q.id === id; }); if (x) progSheet(x); break;
       case 'prog-tick': x = S.prog.find(function (q) { return q.id === id; }); if (x && S.canWrite) progTick(x); break;
-      case 'prog-day': V.progDay = addDays(V.progDay || todayISO(), +t.getAttribute('data-n')); render(); break;
+      case 'prog-day': V.progDay = addDays(V.progDay === 'sett' ? todayISO() : (V.progDay || todayISO()), +t.getAttribute('data-n')); render(); break;
+      case 'prog-add-day': progSheet(null, { data: t.getAttribute('data-d') }); break;
       case 'prog-go': V.progDay = t.getAttribute('data-d'); render(); break;
       case 'prog-bring': progBring(); break;
       case 'prog-view': V.progView = t.getAttribute('data-v'); render(); break;
