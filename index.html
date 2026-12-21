@@ -11053,13 +11053,22 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
   /* ---------- Fogli ---------- */
   function closeSheet() { if (DT.rec) dettaStop(true); $('#sheet-root').innerHTML = ''; document.body.classList.remove('locked'); SHEET.bozza = null; SHEET.invio = false; SHEET.onDelete = null; SHEET.foto = []; SHEET.run = null; SHEET.op = null; SHEET.mv = null; }
   /* Gesti al tocco (gesti.js): quali numeri si trascinano. [passo, minimo, massimo, piccolo] */
-  var GT_NUM = { '#f-oreE': [0.5, 0, 24], '#f-vbk': [1, 0, 20], '#f-arrQ': [1, 0, 999], '.mo-o': [0.5, 0, 999, 1], '.mo-rq': [1, 0, 999, 1] };
+  var GT_NUM = { '#f-oreE': [0.5, 0, 24], '#f-vbk': [1, 0, 20], '#f-arrQ': [1, 0, 999], '#f-arrR': [1, 0, 999], '.mo-o': [0.5, 0, 999, 1], '.mo-rq': [1, 0, 999, 1],
+    '#f-oreF': [1, 0, 99999], '#f-oreMotoreL': [1, 0, 99999], '[id^="f-oreN"]': [1, 0, 99999], '[id^="f-oreG"]': [1, 0, 99999], '#f-tgo': [1, 0, 99999], '#f-tgg': [1, 0, 99999], '#f-oreS': [1, 0, 99999], '[id^="f-vbo"]': [1, 0, 99999],
+    '#f-oreStima': [0.5, 0, 999], '#f-pdu': [0.5, 0, 24], '#f-mq0': [1, 0, 99999], '#f-mmin': [1, 0, 99999], '#f-rq': [1, 0, 99999] };
   document.addEventListener('gtdone', function (e) {
     if (e.detail === 'del') { if (SHEET.onDelete) SHEET.onDelete(); }
+    else if (e.detail === 'consegna') { var fc = document.getElementById('sheet-form'); if (fc) fc.dispatchEvent(new Event('gtdone-consegna')); }
     else if (e.detail === 'submit') { var f = document.getElementById('sheet-form'); if (f) f.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); }
   });
   // tirare giù per aggiornare e scorrere di lato tra Oggi / Domani / Settimana (gesti.js)
   function gtLibero(t) { return !document.body.classList.contains('locked') && S.status === 'ready' && !(t.closest && t.closest('canvas,svg,input,textarea,select,[data-gt-nopull]')); }
+  // calendario: mese o settimana avanti/indietro; scheda lavoro: giorno dopo/prima; programma: Oggi/Domani/Settimana
+  function gtSwipe(dir) {
+    if (V.tab === 'programma') { progSwipe(dir); return; }
+    if (V.tab === 'scheda') { V.schedaDay = utcToISO(isoToUTC(V.schedaDay) + dir * 86400000); V.gtAnim = dir > 0 ? 'l' : 'r'; render(); return; }
+    var b = document.querySelector('[data-act="' + (dir > 0 ? 'cal-next' : 'cal-prev') + '"]'); if (b) { V.gtAnim = dir > 0 ? 'l' : 'r'; b.click(); }
+  }
   function progSwipe(dir) { // dir 1 = avanti (si scorre verso sinistra), -1 = indietro
     var t = todayISO(), d = V.progDay || t, nx;
     if (d === 'sett') nx = dir > 0 ? null : addDays(t, 1);
@@ -11072,8 +11081,8 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
   if (window.GT) {
     GT.pull({ canStart: function (t) { return V.tab !== 'mappa' && gtLibero(t); }, onRefresh: function () { try { metLoad(true); } catch (e) { } render(); } });
     GT.swipe({
-      canStart: function (t, p) { return V.tab === 'programma' && gtLibero(t) && p.clientX > 28 && p.clientX < innerWidth - 28 && !(t.closest && t.closest('.chips,[data-gt-noswipe]')); },
-      onLeft: function () { progSwipe(1); }, onRight: function () { progSwipe(-1); }
+      canStart: function (t, p) { return (V.tab === 'programma' || V.tab === 'calendario' || V.tab === 'scheda') && gtLibero(t) && p.clientX > 28 && p.clientX < innerWidth - 28 && !(t.closest && t.closest('.chips,[data-gt-noswipe]')); },
+      onLeft: function () { gtSwipe(1); }, onRight: function () { gtSwipe(-1); }
     });
   }
   function openSheet(o) {
@@ -11540,6 +11549,15 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       },
       onOpen: function (f) {
         motInit(f, b);
+        // consegna della barca: se lo stato diventa «Consegnata» compare il cerchio, e senza non si salva
+        (function () {
+          var st = f.querySelector('#f-stato'); if (!st || !window.GT) return;
+          var host = document.createElement('div'); host.setAttribute('data-gt-slide', 'Scorri per confermare la consegna'); host.setAttribute('data-gt-ev', 'consegna'); host.hidden = true; st.parentNode.appendChild(host);
+          f._cons = false;
+          function sync() { var on = st.value === 'Consegnata' && b.stato !== 'Consegnata'; host.hidden = !on; if (!on) f._cons = false; if (on && !host._gt) GT.bind(st.parentNode); }
+          st.addEventListener('change', sync);
+          f.addEventListener('gtdone-consegna', function () { f._cons = true; });
+        })();
         function dvShow() { // dove si trova: il posto solo per il porto, nome e paese solo fuori
           Array.prototype.forEach.call(f.querySelectorAll('[data-dv]'), function (x) { x.setAttribute('aria-pressed', String(x.getAttribute('data-dv') === DV.k)); });
           Array.prototype.forEach.call(f.querySelectorAll('[data-dvs]'), function (x) { x.setAttribute('aria-pressed', String(x.getAttribute('data-dvs') === DV.s)); });
@@ -11570,6 +11588,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
         pi.addEventListener('input', hint); f.querySelector('#f-lunghezza').addEventListener('input', hint); f.querySelector('#f-larghezza').addEventListener('input', hint); hint();
       },
       onSubmit: async function (f) {
+        if (window.GT && val(f, 'f-stato') === 'Consegnata' && b.stato !== 'Consegnata' && !f._cons) { formErr('Per consegnare la barca trascina il cerchio sotto lo stato.'); return false; }
         var pTxt = val(f, 'f-posto'), pId = Porto.codice(pTxt);
         if (DV.k !== 'msv') { if (pId) pTxt = ''; pId = ''; } // fuori dal porto: il posto si libera (un testo come «capannone» resta)
         var data = {
@@ -13222,6 +13241,10 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       }
     });
   }
+  // conferma col cerchio per azioni difficili da annullare: titolo, frase, testo del cerchio, cosa fare
+  function gtConferma(titolo, frase, cerchio, fn) {
+    openSheet({ title: titolo, slide: cerchio, body: '<p class="context">' + frase + '</p>', onSubmit: async function () { await fn(); return true; } });
+  }
   // il varo è la consegna della barca in acqua: si conferma trascinando il cerchio
   function variVaroSheet(v) {
     var b = boatById(v.barcaId);
@@ -13497,7 +13520,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
         break;
       case 'new-vari': variSheet(null, t.getAttribute('data-boat') || V.boatId, t.getAttribute('data-date')); break;
       case 'edit-vari': x = S.vari.find(function (v) { return v.id === id; }); if (x && S.canWrite) variSheet(x); break;
-      case 'done-vari': x = S.vari.find(function (v) { return v.id === id; }); if (x) { if (x.tipo === 'varo') variVaroSheet(x); else markVariDone(x); } break;
+      case 'done-vari': x = S.vari.find(function (v) { return v.id === id; }); if (x) { if (x.tipo === 'varo') variVaroSheet(x); else if (x.tipo === 'alaggio') { var ba = boatById(x.barcaId); gtConferma('Alaggio fatto?', esc(ba ? boatLabel(ba) : 'Barca eliminata') + (x.data ? ' · ' + esc(cap(variWhen(x))) : '') + '<br>La barca risulta al cantiere.', 'Scorri per segnare l’alaggio come fatto', function () { return markVariDone(x); }); } else markVariDone(x); } break;
       case 'vari-done': V.variDone = !V.variDone; render(); break;
       case 'new-mag': magSheet(null); break;
       case 'mag-shop': shopSheet(); break;
@@ -13706,7 +13729,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       case 'met-cfg': if (S.db) metCfgSheet(); break;
       case 'sc-new': if (S.db && S.canWrite) scSheet(null); break;
       case 'sc-edit': x = (S.scadC || []).find(function (q) { return q.id === id; }); if (x && S.canWrite) scSheet(x); break;
-      case 'sc-done': x = (S.scadC || []).find(function (q) { return q.id === id; }); if (x && S.canWrite) scDone(x); break;
+      case 'sc-done': x = (S.scadC || []).find(function (q) { return q.id === id; }); if (x && S.canWrite) { var sx = x; gtConferma('Scadenza fatta?', esc(sx.tipo || 'Scadenza del cantiere') + (sx.rif ? ' · ' + esc(sx.rif) : '') + '<br>' + (num(sx.ricorrenzaMesi) > 0 ? 'Si ripete: passa alla prossima data.' : 'Passa tra le scadenze completate.'), 'Scorri per segnare come fatta', function () { return scDone(sx); }); } break;
       case 'sc-toggle': V.scShowDone = !V.scShowDone; render(); break;
       case 'perc-edit': if (S.db && S.canWrite) percSheet(); break;
       case 'mag-scan': magScan(t.closest('form')); break;
@@ -13743,7 +13766,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       case 'edit-attr': x = S.attr.find(function (a) { return a.id === id; }); if (x && S.canWrite) attrSheet(x); break;
       case 'new-lav': lavSheet(null, t.getAttribute('data-boat') || V.boatId, t.getAttribute('data-date')); break;
       case 'edit-lav': var l = S.lavori.find(function (x) { return x.id === id; }); if (l) lavSheet(l); break;
-      case 'done-lav': var l2 = S.lavori.find(function (x) { return x.id === id; }); if (l2) markLavDone(l2); break;
+      case 'done-lav': var l2 = S.lavori.find(function (x) { return x.id === id; }); if (l2) { var bl = boatById(l2.barcaId); gtConferma('Lavoro fatto?', esc(l2.titolo || 'Lavorazione') + (bl ? ' · ' + esc(boatLabel(bl)) : '') + '<br>Passa tra i lavori fatti.', 'Scorri per chiudere il lavoro', function () { return markLavDone(l2); }); } break;
       case 'new-scad': scadSheet(null, t.getAttribute('data-boat') || V.boatId, t.getAttribute('data-date')); break;
       case 'edit-scad': var s = S.scadenze.find(function (x) { return x.id === id; }); if (s) scadSheet(s); break;
       case 'done-scad': var s2 = S.scadenze.find(function (x) { return x.id === id; }); if (s2) doneScadSheet(s2); break;
