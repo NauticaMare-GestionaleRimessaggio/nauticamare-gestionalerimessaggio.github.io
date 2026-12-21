@@ -11054,7 +11054,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
   function closeSheet() { if (DT.rec) dettaStop(true); $('#sheet-root').innerHTML = ''; document.body.classList.remove('locked'); SHEET.bozza = null; SHEET.invio = false; SHEET.onDelete = null; SHEET.foto = []; SHEET.run = null; SHEET.op = null; SHEET.mv = null; }
   /* Gesti al tocco (gesti.js): quali numeri si trascinano. [passo, minimo, massimo, piccolo] */
   var GT_NUM = { '#f-oreE': [0.5, 0, 24], '#f-vbk': [1, 0, 20], '#f-arrQ': [1, 0, 999], '#f-arrR': [1, 0, 999], '.mo-o': [0.5, 0, 999, 1], '.mo-rq': [1, 0, 999, 1],
-    '#f-oreF': [1, 0, 99999], '#f-oreMotoreL': [1, 0, 99999], '#f-oreN': [1, 0, 99999], '#f-tgo': [1, 0, 99999], '#f-tgg': [1, 0, 99999], '#f-oreS': [1, 0, 99999], '[id^="f-vbo"]': [1, 0, 99999],
+    '#f-oreF': [1, 0, 99999], '#f-oreMotoreL': [1, 0, 99999], '[id^="f-oreN"]': [1, 0, 99999], '[id^="f-oreG"]': [1, 0, 99999], '#f-tgo': [1, 0, 99999], '#f-tgg': [1, 0, 99999], '#f-oreS': [1, 0, 99999], '[id^="f-vbo"]': [1, 0, 99999],
     '#f-oreStima': [0.5, 0, 999], '#f-pdu': [0.5, 0, 24], '#f-mq0': [1, 0, 99999], '#f-mmin': [1, 0, 99999], '#f-rq': [1, 0, 99999] };
   document.addEventListener('gtdone', function (e) {
     if (e.detail === 'del') { if (SHEET.onDelete) SHEET.onDelete(); }
@@ -11081,7 +11081,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
   if (window.GT) {
     GT.pull({ canStart: function (t) { return V.tab !== 'mappa' && gtLibero(t); }, onRefresh: function () { try { metLoad(true); } catch (e) { } render(); } });
     GT.swipe({
-      canStart: function (t, p) { return (V.tab === 'programma' || V.tab === 'calendario' || V.tab === 'scheda') && gtLibero(t) && p.clientX > 28 && p.clientX < innerWidth - 28 && !(t.closest && t.closest('.chips,.cw,[data-gt-noswipe]')); },
+      canStart: function (t, p) { return (V.tab === 'programma' || V.tab === 'calendario' || V.tab === 'scheda') && gtLibero(t) && p.clientX > 28 && p.clientX < innerWidth - 28 && !(t.closest && t.closest('.chips,[data-gt-noswipe]')); },
       onLeft: function () { gtSwipe(1); }, onRight: function () { gtSwipe(-1); }
     });
   }
