@@ -11049,7 +11049,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
   }
 
   /* ---------- Fogli ---------- */
-  function closeSheet() { if (DT.rec) dettaStop(true); $('#sheet-root').innerHTML = ''; document.body.classList.remove('locked'); SHEET.bozza = null; SHEET.onDelete = null; SHEET.foto = []; SHEET.run = null; SHEET.op = null; SHEET.mv = null; }
+  function closeSheet() { if (DT.rec) dettaStop(true); $('#sheet-root').innerHTML = ''; document.body.classList.remove('locked'); SHEET.bozza = null; SHEET.invio = false; SHEET.onDelete = null; SHEET.foto = []; SHEET.run = null; SHEET.op = null; SHEET.mv = null; }
   /* Gesti al tocco (gesti.js): quali numeri si trascinano. [passo, minimo, massimo, piccolo] */
   var GT_NUM = { '#f-oreE': [0.5, 0, 24], '#f-vbk': [1, 0, 20], '#f-arrQ': [1, 0, 999], '.mo-o': [0.5, 0, 999, 1], '.mo-rq': [1, 0, 999, 1] };
   document.addEventListener('gtdone', function (e) {
@@ -11093,9 +11093,11 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       e.preventDefault();
       if (!o.onSubmit) return;
       var btn = $('#sheet-save'); if (btn && btn.disabled) return;
+      if (SHEET.invio) return; SHEET.invio = true; // anti doppio invio anche col cerchio (senza tasto Salva)
       $('#form-err').hidden = true; if (btn) btn.disabled = true;
       var ok = false;
       try { ok = await o.onSubmit(form); } catch (err) { ok = false; toast(errMsg(err && err.code), true); }
+      SHEET.invio = false;
       if (ok) { if (SHEET.bozza) bzVia(SHEET.bozza); closeSheet(); } else if (btn && document.getElementById('sheet-save')) btn.disabled = false;
     });
     $('#sheet-wrap').addEventListener('click', function (e) { if (e.target.id === 'sheet-wrap') closeSheet(); });
