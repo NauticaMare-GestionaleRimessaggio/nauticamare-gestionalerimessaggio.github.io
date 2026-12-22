@@ -11114,6 +11114,16 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     // scorri la riga a destra: Fatto (apre la stessa conferma col cerchio) — solo dove la pagina non scorre di lato
     var GT_FATTO = 'button.chk[data-act="done-scad"],button.chk[data-act="done-lav"]'; // solo dove Fatto apre la conferma col cerchio (Rientrato scrive subito: resta il pulsante)
     GT.rowSwipe({ sel: '.row', ok: function (r) { return !!r.querySelector(GT_FATTO) && V.tab !== 'programma' && V.tab !== 'calendario' && V.tab !== 'scheda' && !document.body.classList.contains('locked') && !document.getElementById('lightbox'); }, onRight: function (r) { var b = r.querySelector(GT_FATTO); if (b) b.click(); } });
+    // scadenze: scorri a sinistra = «Rimanda a domani» (cerchio di conferma + Annulla). Solo scadenze delle barche, non fatte, con data di oggi o passata,
+    // non in ritardo per le ore motore e con la data vera passata da non più di 7 giorni (la data vera si ricorda in `rimandata`).
+    var gtRim = function (r) {
+      var b = r.querySelector('button.chk[data-act="done-scad"]'); if (!b || !S.canWrite || S.status !== 'ready') return null;
+      var s = S.scadenze.find(function (x) { return x.id === b.getAttribute('data-id'); });
+      if (!s || s.fatta || !s.data || s.data >= addDays(todayISO(), 1)) return null;
+      var i = scadInfo(s); if (i.oreLeft != null && i.oreLeft <= 0) return null;
+      return daysUntil(rimOrig(s)) >= -7 ? s : null;
+    };
+    GT.rowSwipe({ sel: '.row', dir: 'l', color: 'var(--soon,#FFB547)', ok: function (r) { return !!gtRim(r) && V.tab !== 'programma' && V.tab !== 'calendario' && V.tab !== 'scheda' && !document.body.classList.contains('locked') && !document.getElementById('lightbox'); }, onLeft: function (r) { var s = gtRim(r); if (s) rimandaSheet(s); } });
     // barche: tocco lungo = foglio «Aggiungi» con la barca; scorri a destra = nuova lavorazione con la barca; «+» tenuto premuto = «Aggiungi» generale. Nessun gesto salva.
     var gtBarca = function () { return S.canWrite && S.status === 'ready' && V.tab === 'barche' && !document.body.classList.contains('locked') && !document.getElementById('lightbox'); };
     GT.longPress({ sel: '#boat-list .row[data-act="open-boat"]', ok: gtBarca, onLong: function (r) { addMenu(null, r.getAttribute('data-id')); } });
@@ -13384,6 +13394,28 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     openSheet({ title: 'Varo fatto?', slide: 'Scorri per segnare il varo come fatto',
       body: '<p class="context">' + esc(b ? boatLabel(b) : 'Barca eliminata') + (v.data ? ' · ' + esc(cap(variWhen(v))) : '') + '</p><p class="context">Il varo passa tra i movimenti fatti e la barca risulta in acqua.</p>',
       onSubmit: async function () { await markVariDone(v); return true; } });
+  }
+  // «Rimanda a domani»: scrive solo la data, `rimandata` ({da: data vera, a: domani}) e «modificato». `rimandata` vale solo finché data == a:
+  // se qualcuno cambia la data (Fatto, modifica a mano) il conto riparte da zero. Annulla rimette la data solo se nessuno ha toccato la scadenza dopo.
+  function rimOrig(s) { return s.rimandata && s.rimandata.a === s.data && s.rimandata.da ? s.rimandata.da : s.data; }
+  function rimandaSheet(s) {
+    var dom = addDays(todayISO(), 1), vecchia = s.data, orig = rimOrig(s), b = boatById(s.barcaId), gg = -daysUntil(orig);
+    var ritardo = gg > 0 ? 'Scaduta da ' + gg + (gg === 1 ? ' giorno' : ' giorni') : 'Scade oggi';
+    openSheet({ title: 'Rimandare a domani?', slide: 'Scorri per rimandare a domani',
+      body: '<p class="context">' + esc(s.tipo || 'Scadenza') + (b ? ' · ' + esc(boatLabel(b)) : '') + '</p>' +
+        '<p class="context"><b style="font-size:1.15em">' + esc(ritardo) + '</b>' + (orig !== vecchia ? ' (dal ' + esc(fmtDate(orig)) + ')' : '') + '</p>' +
+        '<p class="context">Da ' + esc(fmtDate(vecchia)) + ' a <b>' + esc(fmtDate(dom)) + '</b>. ' + (num(s.oreScadenza) != null ? 'Le ore motore restano come sono.' : 'La ripetizione resta com’è.') + '</p>' +
+        (s.offertaIl ? '<p class="context">Il cliente è già stato avvisato di questa scadenza: l’avviso resta com’è.</p>' : ''),
+      onSubmit: async function () {
+        var ref = S.db.collection('scadenze').doc(s.id), now = new Date().toISOString();
+        if (!(await w(function () { return ref.update({ data: dom, rimandata: { da: orig, a: dom }, modificato: now }); }))) return false;
+        toastUndo('Rimandata a domani.', function () {
+          var cur = (S.scadenze || []).find(function (x) { return x.id === s.id; });
+          if (!cur || cur.fatta || cur.data !== dom || cur.modificato !== now || num(cur.oreScadenza) !== num(s.oreScadenza)) { toast('Non si può annullare: la scadenza è cambiata.'); return; }
+          w(function () { return ref.update({ data: vecchia, rimandata: s.rimandata || null, modificato: new Date().toISOString() }); });
+        });
+        return true;
+      } });
   }
   async function markVariDone(v) {
     var r = S.db.collection('vari').doc(v.id);

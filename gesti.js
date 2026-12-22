@@ -202,7 +202,7 @@
       }
       if (lock !== 1) return;
       dx = Math.max(0, Math.min(150, x)); row.style.transform = 'translateX(' + (dx * sg) + 'px)';
-      row.style.boxShadow = (sg > 0 ? '-150px' : '150px') + ' 0 0 var(--ok,#4ADE9B)';
+      row.style.boxShadow = (sg > 0 ? '-150px' : '150px') + ' 0 0 ' + (opt.color || 'var(--ok,#4ADE9B)');
       e.preventDefault();
     }, { passive: false });
     function end(e) {
