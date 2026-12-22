@@ -220,6 +220,12 @@ button.row:active, .row .hit:active { opacity: .65; }
 .pill.ok { --pi: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 12.5 10 18 20 6.5'/%3E%3C/svg%3E"); }
 .cat-i { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; color: var(--muted); } .cat-i svg { width: 14px; height: 14px; display: block; }
 .pill-tap { cursor: pointer; padding: 4px 6px 4px 10px; box-shadow: inset 0 0 0 1px rgba(147, 168, 194, .35); } .pill-tap svg { width: 13px; height: 13px; margin: 0 0 0 2px; } .pill-tap:active { background: var(--line); }
+/* scheletro di caricamento */
+.sk { display: block; background: var(--card-2); border-radius: 8px; animation: sk-p 1.3s ease-in-out infinite; }
+.sk-h { width: 46%; height: 22px; margin: 22px 2px 14px; } .sk-g { margin-top: 0; } .sk-row .sk-c { width: 44px; height: 44px; border-radius: 50%; flex: none; } .sk-l1 { width: 55%; height: 16px; } .sk-l2 { width: 80%; height: 12px; margin-top: 9px; } .sk-p { width: 48px; height: 22px; border-radius: 999px; flex: none; }
+@keyframes sk-p { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .sk { animation: none; opacity: .8; } }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .posto {
   flex: none; min-width: 56px; max-width: 92px; padding: 4px 6px; border: 1.5px solid var(--ink); border-radius: 4px;
   font-family: var(--font-data); font-weight: 600; font-size: .76rem; letter-spacing: .05em; text-transform: uppercase;
@@ -778,6 +784,14 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
 .posto { border-color: var(--accent); color: var(--accent); border-radius: 999px; }
 .dblock { background: linear-gradient(180deg, #1E3A5E, #132842); }
 .chips button[aria-pressed="true"], .chips.wrap button[aria-pressed="true"], .chips.team button[aria-pressed="true"] { color: var(--accent-ink); }
+/* «+» tondo in basso a destra (telefono): vicino al pollice; su computer e tablet resta in alto */
+.fab { display: none; }
+@media (max-width: 767px), (max-height: 499px) {
+  .top .add-top { display: none; }
+  .fab { display: grid; place-items: center; position: fixed; right: 16px; bottom: calc(98px + env(safe-area-inset-bottom, 0px)); width: 56px; height: 56px; border: 0; border-radius: 50%; background: var(--accent); color: var(--accent-ink); box-shadow: 0 8px 22px rgba(0, 0, 0, .45); z-index: 5; touch-action: manipulation; }
+  .fab svg { width: 28px; height: 28px; } .fab:active { transform: scale(.94); }
+  body.locked .fab { display: none; } body.has-fab .app { padding-bottom: calc(168px + env(safe-area-inset-bottom, 0px)); }
+}
 @media (max-width: 767px), (max-height: 499px) {
   .tabs {
     left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); padding: 6px 4px; border-radius: 26px;
@@ -10461,8 +10475,17 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     if (addAct == null) addAct = 'add-menu';
     var ro = S.status === 'ready' && !S.canWrite ? ' · sola lettura' : '';
     t.innerHTML = '<div class="l">' + left + '</div><h1' + (V.tab === 'home' ? ' id="logo-slot"' : '') + '>' + (V.tab === 'home' ? '' : titles[V.tab] + ro) + '</h1>' +
-      '<div class="r">' + help + (S.status === 'ready' ? '<button type="button" class="icon-btn" data-act="go-map" aria-label="Mappa del cantiere">' + I.map + '</button>' : '') + (add && addAct ? '<button type="button" class="icon-btn" data-act="' + addAct + '" aria-label="Aggiungi">' + I.plus + '</button>' : '') + '</div>';
+      '<div class="r">' + help + (S.status === 'ready' ? '<button type="button" class="icon-btn" data-act="go-map" aria-label="Mappa del cantiere">' + I.map + '</button>' : '') + (add && addAct ? '<button type="button" class="icon-btn add-top" data-act="' + addAct + '" aria-label="Aggiungi">' + I.plus + '</button>' : '') + '</div>';
+    document.body.classList.toggle('has-fab', !!(add && addAct));
+    var fb = document.getElementById('fab-slot'); // il «+» tondo sta fuori dalla barra in alto (ha un filtro che lo terrebbe dentro)
+    if (!fb) { fb = document.createElement('div'); fb.id = 'fab-slot'; document.body.appendChild(fb); }
+    fb.innerHTML = add && addAct ? '<button type="button" class="fab" data-act="' + addAct + '" aria-label="Aggiungi">' + I.plus + '</button>' : '';
     if (V.tab === 'home') { var slot = $('#logo-slot'); if (slot) slot.appendChild(LOGO_IMG); }
+  }
+  /* caricamento a scheletro: righe grigie al posto della pagina vuota mentre arrivano i dati */
+  function skeletonHtml() {
+    var r = '<div class="row sk-row" aria-hidden="true"><span class="sk sk-c"></span><span class="main"><span class="sk sk-l1"></span><span class="sk sk-l2"></span></span><span class="sk sk-p"></span></div>';
+    return '<div role="status" aria-live="polite" aria-label="Carico barche, lavori e scadenze"><div class="sk sk-h" aria-hidden="true"></div><div class="group sk-g">' + r + r + r + r + r + '</div><span class="sr-only">Carico barche, lavori e scadenze…</span></div>';
   }
   function renderTabs() {
     var items = [['home', 'Home', I.home], ['scheda', 'Scheda lavoro', I.clip], ['lavori', 'Lavorazioni', I.wrench], ['calendario', 'Calendario', I.cal], ['barche', 'Barche', I.boat], ['altro', 'Altro', I.more]];
@@ -10551,7 +10574,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     if (fid) { try { sel = [ae.selectionStart, ae.selectionEnd]; } catch (e) { sel = null; } }
     var html;
     if (S.status === 'absent') html = '<div class="notice" style="margin-top:14px">I dati del registro si aprono solo da Claude, con il tuo account. Apri il link della pagina da claude.ai o dall’app Claude per vedere e salvare barche, lavori e scadenze.</div>';
-    else if (S.status === 'loading') html = '<div class="notice" style="margin-top:14px">Carico barche, lavori e scadenze…</div>';
+    else if (S.status === 'loading') html = skeletonHtml();
     else html = ({ rubrica: viewRubrica, richiestecl: viewRichiesteCl, vernice: viewVernice, arrivi: viewArrivi, controllodati: viewControlloDati, controllo: viewControllo, programma: viewProgramma, pannello: viewPannello, riepiloghi: viewRiepiloghi, batterie: viewBatterie, mappa: viewMappa, altro: viewAltro, backup: viewBackup, vari: viewVari, magazzino: viewMagazzino, preventivi: viewPreventivi, assenze: viewAssenze, misure: viewMisure, notifiche: viewNotifiche, categorie: viewCategorie, strumenti: viewStrumenti, inventario: viewInventario, rifiuti: viewRifiuti, scadcantiere: viewScadCantiere, ore: viewOre, checklist: viewChecklist, operazioni: viewOperazioni, giro: viewGiro, ditte: viewDitte, home: viewHome, scheda: viewScheda, scadenze: viewScadenze, calendario: viewCalendario, lavori: viewLavori, barche: function () { return V.boatId ? viewBoat() : viewBarche(); } })[V.tab]();
     if (TAB.as && S.status === 'ready') html = tabBar() + html;
     ecFree();
@@ -11173,7 +11196,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     var gtBarca = function () { return S.canWrite && S.status === 'ready' && V.tab === 'barche' && !document.body.classList.contains('locked') && !document.getElementById('lightbox'); };
     GT.longPress({ sel: '#boat-list .row[data-act="open-boat"]', ok: gtBarca, onLong: function (r) { addMenu(null, r.getAttribute('data-id')); } });
     GT.rowSwipe({ sel: '#boat-list .row[data-act="open-boat"]', ok: gtBarca, onRight: function (r) { lavSheet(null, r.getAttribute('data-id')); } });
-    GT.longPress({ sel: 'button.icon-btn[aria-label="Aggiungi"]', ok: function (b) { var a = b.getAttribute('data-act'); return a !== 'add-menu' && a !== 'new-entry' && V.tab !== 'scheda' && S.canWrite && S.status === 'ready' && !document.body.classList.contains('locked') && !document.getElementById('lightbox'); }, onLong: function () { addMenu(); } });
+    GT.longPress({ sel: 'button.icon-btn[aria-label="Aggiungi"], button.fab', ok: function (b) { var a = b.getAttribute('data-act'); return a !== 'add-menu' && a !== 'new-entry' && V.tab !== 'scheda' && S.canWrite && S.status === 'ready' && !document.body.classList.contains('locked') && !document.getElementById('lightbox'); }, onLong: function () { addMenu(); } });
     // --- 6 gesti in più (22/12). Nessuno scrive: aprono un foglio o cambiano solo la vista. ---
     // 2) barca: scorri a sinistra = foglio «Chiama» (con numero, Copia e link tel:); solo se la barca ha un telefono vero
     var gtTel = function (r) { var b = S.boats.find(function (x) { return x.id === r.getAttribute('data-id'); }); return b && lfTel(b.telefono).replace(/\D/g, '').length >= 5 ? b : null; };
