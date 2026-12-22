@@ -206,7 +206,7 @@
       e.preventDefault();
     }, { passive: false });
     function end(e) {
-      if (!row) return; var r = row, go = lock === 1 && dx >= 90, moved = dx > 12; row = null; lock = 0;
+      if (!row) return; var r = row, go = lock === 1 && dx >= 90 && !lpFired, moved = dx > 12; row = null; lock = 0;
       reset(r);
       // il clic che segue il rilascio non deve aprire la scheda della riga
       var kill = function (ev) { ev.stopPropagation(); ev.preventDefault(); };
@@ -214,6 +214,34 @@
       setTimeout(function () { r.removeEventListener('click', kill, true); if (go) { lampo(r); opt.onRight(r); } }, go ? 140 : 400);
     }
     document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+  }
+
+  /* ---------- tocco lungo (barca, «+») ---------- */
+  // opt: sel, ok(el), onLong(el). 450 ms con il dito fermo; si annulla se muove >10 px, scorre la pagina, secondo dito, touchcancel.
+  // Dopo il gesto i clic su tutto il documento si ignorano finché non passano 500 ms dal rilascio (il foglio si apre sotto il dito).
+  var lpFired = false, lpSup = false, lpSupT = 0;
+  function longPress(opt) {
+    var st = document.createElement('style'); st.textContent = opt.sel + '{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-y}'; document.head.appendChild(st);
+    var el = null, x0 = 0, y0 = 0, pid = null, tm = 0, armed = false;
+    function cancel() { clearTimeout(tm); tm = 0; armed = false; el = null; pid = null; }
+    function sup() { lpSup = true; clearTimeout(lpSupT); }
+    document.addEventListener('pointerdown', function (e) {
+      if (armed && e.pointerId !== pid) { cancel(); return; } // secondo dito
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      var t = e.target.closest && e.target.closest(opt.sel);
+      if (!t || e.clientX < 28 || e.clientX > window.innerWidth - 28 || (opt.ok && !opt.ok(t))) return;
+      lpFired = false; el = t; x0 = e.clientX; y0 = e.clientY; pid = e.pointerId; armed = true;
+      tm = setTimeout(function () {
+        if (!armed || !el) return; var t2 = el; armed = false; lpFired = true; sup(); lampo(t2); opt.onLong(t2);
+      }, 450);
+    });
+    document.addEventListener('pointermove', function (e) { if (armed && e.pointerId === pid && Math.hypot(e.clientX - x0, e.clientY - y0) > 10) cancel(); });
+    window.addEventListener('scroll', function () { if (armed) cancel(); }, true);
+    function up(e) { if (armed && e.pointerId === pid) cancel(); if (lpSup) { clearTimeout(lpSupT); lpSupT = setTimeout(function () { lpSup = false; }, 500); } }
+    document.addEventListener('pointerup', up); document.addEventListener('pointercancel', function (e) { if (armed && e.pointerId === pid) cancel(); up(e); });
+    document.addEventListener('touchcancel', cancel);
+    document.addEventListener('click', function (e) { if (lpSup) { e.stopPropagation(); e.preventDefault(); } }, true);
+    document.addEventListener('contextmenu', function (e) { if (armed || lpSup) e.preventDefault(); }, true);
   }
 
   /* ---------- riordina trascinando la maniglia ---------- */
@@ -354,5 +382,5 @@
     }
     head.addEventListener('pointerup', end); head.addEventListener('pointercancel', end);
   }
-  window.GT = { sheetDrag: sheetDrag, rowSwipe: rowSwipe, reorder: reorder, dragCheck: dragCheck, photo: photo, slider: slider, bind: bind, num: num, numScan: numScan, firma: firma, pull: pull, swipe: swipe, slideIn: slideIn, lampo: lampo };
+  window.GT = { longPress: longPress, sheetDrag: sheetDrag, rowSwipe: rowSwipe, reorder: reorder, dragCheck: dragCheck, photo: photo, slider: slider, bind: bind, num: num, numScan: numScan, firma: firma, pull: pull, swipe: swipe, slideIn: slideIn, lampo: lampo };
 })();
