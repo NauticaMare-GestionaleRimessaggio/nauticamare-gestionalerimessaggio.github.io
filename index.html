@@ -637,6 +637,7 @@ a.btn { text-decoration: none; }
 .tab span { display: block; max-width: 100%; overflow-wrap: anywhere; }
 .tab svg { width: 24px; height: 24px; }
 .tab[aria-current="page"] { color: var(--accent); }
+.tab[aria-current="page"] svg { fill: currentColor; fill-opacity: .2; }
 .tab .badge {
   position: absolute; top: 0; left: calc(50% + 6px); min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px;
   background: var(--late); color: #fff; font-size: .66rem; font-weight: 700; display: flex; align-items: center; justify-content: center;
@@ -1069,6 +1070,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     search: svg('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>', 2),
     euro: svg('<path d="M17.5 6.5a6.5 6.5 0 1 0 0 11"/><path d="M4 10.5h9M4 13.5h9"/>'),
     clip: svg('<rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 4.5V3h6v1.5"/><path d="M8.5 10h7M8.5 13.5h7M8.5 17h4"/>'),
+    sched: svg('<path d="M6 3.5h8l4 4V20.5H6z"/><path d="M14 3.5v4h4"/><path d="M9 12.5l2 2 4-4"/><path d="M9 17.5h6"/>'), // foglio con spunta: solo per la scheda in basso
     more: svg('<circle cx="5.5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18.5" cy="12" r="1.4"/>', 2.2),
     updown: svg('<path d="M7.5 4v16M7.5 20l-3-3M7.5 20l3-3"/><path d="M16.5 20V4M16.5 4l-3 3M16.5 4l3 3"/>'),
     box: svg('<path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/>'),
@@ -10443,7 +10445,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     if (V.tab === 'home') { var slot = $('#logo-slot'); if (slot) slot.appendChild(LOGO_IMG); }
   }
   function renderTabs() {
-    var items = [['home', 'Home', I.home], ['scheda', 'Scheda lavoro', I.clip], ['lavori', 'Lavorazioni', I.wrench], ['calendario', 'Calendario', I.cal], ['barche', 'Barche', I.boat], ['altro', 'Altro', I.more]];
+    var items = [['home', 'Home', I.home], ['scheda', 'Scheda lavoro', I.sched], ['lavori', 'Lavorazioni', I.wrench], ['calendario', 'Calendario', I.cal], ['barche', 'Barche', I.boat], ['altro', 'Altro', I.more]];
     var cur = ALTRO.indexOf(V.tab) >= 0 || V.tab === 'inventario' ? 'altro' : V.tab;
     $('#tabs').innerHTML = '<div class="tabs-inner">' + items.map(function (it) {
       return '<button type="button" class="tab" data-act="tab" data-tab="' + it[0] + '"' + (cur === it[0] ? ' aria-current="page"' : '') + '>' + it[2] + '<span>' + it[1] + '</span></button>';
