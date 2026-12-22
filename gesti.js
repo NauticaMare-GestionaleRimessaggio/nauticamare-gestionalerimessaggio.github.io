@@ -226,18 +226,19 @@
     function cancel() { clearTimeout(tm); tm = 0; armed = false; el = null; pid = null; }
     function sup() { lpSup = true; clearTimeout(lpSupT); }
     document.addEventListener('pointerdown', function (e) {
+      lpFired = false; // ogni nuovo tocco riparte da zero: il blocco dello scorri-riga vale solo per il tocco lungo in corso
       if (armed && e.pointerId !== pid) { cancel(); return; } // secondo dito
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       var t = e.target.closest && e.target.closest(opt.sel);
       if (!t || e.clientX < 28 || e.clientX > window.innerWidth - 28 || (opt.ok && !opt.ok(t))) return;
-      lpFired = false; el = t; x0 = e.clientX; y0 = e.clientY; pid = e.pointerId; armed = true;
+      el = t; x0 = e.clientX; y0 = e.clientY; pid = e.pointerId; armed = true;
       tm = setTimeout(function () {
         if (!armed || !el) return; var t2 = el; armed = false; lpFired = true; sup(); lampo(t2); opt.onLong(t2);
       }, 450);
     });
     document.addEventListener('pointermove', function (e) { if (armed && e.pointerId === pid && Math.hypot(e.clientX - x0, e.clientY - y0) > 10) cancel(); });
     window.addEventListener('scroll', function () { if (armed) cancel(); }, true);
-    function up(e) { if (armed && e.pointerId === pid) cancel(); if (lpSup) { clearTimeout(lpSupT); lpSupT = setTimeout(function () { lpSup = false; }, 500); } }
+    function up(e) { if (armed && e.pointerId === pid) cancel(); if (lpSup) { clearTimeout(lpSupT); lpSupT = setTimeout(function () { lpSup = false; lpFired = false; }, 500); } }
     document.addEventListener('pointerup', up); document.addEventListener('pointercancel', function (e) { if (armed && e.pointerId === pid) cancel(); up(e); });
     document.addEventListener('touchcancel', cancel);
     document.addEventListener('click', function (e) { if (lpSup) { e.stopPropagation(); e.preventDefault(); } }, true);
