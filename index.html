@@ -11119,6 +11119,26 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     GT.longPress({ sel: '#boat-list .row[data-act="open-boat"]', ok: gtBarca, onLong: function (r) { addMenu(null, r.getAttribute('data-id')); } });
     GT.rowSwipe({ sel: '#boat-list .row[data-act="open-boat"]', ok: gtBarca, onRight: function (r) { lavSheet(null, r.getAttribute('data-id')); } });
     GT.longPress({ sel: 'button.icon-btn[aria-label="Aggiungi"]', ok: function (b) { var a = b.getAttribute('data-act'); return a !== 'add-menu' && a !== 'new-entry' && V.tab !== 'scheda' && S.canWrite && S.status === 'ready' && !document.body.classList.contains('locked') && !document.getElementById('lightbox'); }, onLong: function () { addMenu(); } });
+    // --- 6 gesti in più (22/12). Nessuno scrive: aprono un foglio o cambiano solo la vista. ---
+    // 2) barca: scorri a sinistra = foglio «Chiama» (con numero, Copia e link tel:); solo se la barca ha un telefono vero
+    var gtTel = function (r) { var b = S.boats.find(function (x) { return x.id === r.getAttribute('data-id'); }); return b && lfTel(b.telefono).replace(/\D/g, '').length >= 5 ? b : null; };
+    GT.rowSwipe({ sel: '#boat-list .row[data-act="open-boat"]', dir: 'l', ok: function (r) { return gtBarca() && !!gtTel(r); }, onLeft: function (r) { chiamaSheet(gtTel(r)); } });
+    // 3) scheda barca: scorri di lato tra le sezioni, solo da uno spazio libero e senza scorrimento orizzontale nei dintorni
+    GT.swipe({
+      canStart: function (t, p) {
+        if (V.tab !== 'barche' || !V.boatId || V.boatView || !gtLibero(t) || p.clientX < 28 || p.clientX > innerWidth - 28) return false;
+        if (t.closest && t.closest('button,a,input,select,textarea,label,.row,.sb-tabs,.chips,.thumbs,.gt-num,.map-box,canvas,svg,table,[data-gt-noswipe],[data-gt-slide]')) return false;
+        for (var n = t; n && n !== document.body; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 2 && /(auto|scroll)/.test(getComputedStyle(n).overflowX)) return false;
+        return true;
+      },
+      onLeft: function () { sbSwipe(1); }, onRight: function () { sbSwipe(-1); }
+    });
+    // 4) lavorazione o scadenza: tocco lungo = menù «Fatto… / Modifica» (stessa condizione dello scorri «Fatto»; mai dal tasto Fatto)
+    GT.longPress({ sel: '#view .row', ok: function (r) { return !!r.querySelector(GT_FATTO) && S.canWrite && S.status === 'ready' && V.tab !== 'programma' && V.tab !== 'calendario' && V.tab !== 'scheda' && !document.body.classList.contains('locked') && !document.getElementById('lightbox'); }, skip: function (t) { return !!(t.closest && t.closest('button.chk')); }, onLong: function (r) { lavMenu(r); } });
+    // 5) calendario: due dita = Settimana (allarga) o Mese (stringi); chiama la vista con destinazione esplicita
+    GT.pinch({ sel: '#view', ok: function () { return V.tab === 'calendario' && gtLibero(document.body); }, onOut: function () { calVai('sett'); }, onIn: function () { calVai('mese'); } });
+    // 6) Lavori: scorri di lato sulla striscia dei filtri = filtro dopo / prima (sulle righe resta solo «Fatto» a destra)
+    GT.swipe({ canStart: function (t, p) { return V.tab === 'lavori' && gtLibero(t) && p.clientX > 28 && p.clientX < innerWidth - 28 && !!(t.closest && t.closest('.chips[aria-label="Filtro lavori"]')); }, onLeft: function () { lavFiltroVai(1); }, onRight: function () { lavFiltroVai(-1); } });
     // riordina trascinando la maniglia: categorie, voci della lista di controllo, ricambi dei modelli
     GT.reorder({ handle: '.cat-row > .gt-h', row: '.cat-row', onMove: function (from, to) {
       var l = CATEGORIE.filter(function (c) { return c !== 'Altro'; }); if (from >= l.length) return; to = Math.min(to, l.length - 1);
@@ -11183,6 +11203,36 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     dettaBind(form, o);
     if (o.bozza) bzBind(form, o.bozza);
     shSnap = sheetSnap(form);
+  }
+  // ---- gesti in più: aiuti ----
+  function chiamaSheet(b) {
+    var tel = lfTel(b.telefono);
+    openSheet({ title: 'Chiama', menu: true, body: '<p class="context">' + esc(b.proprietario || b.nome || '') + (b.nome && b.proprietario ? ' · ' + esc(b.nome) : '') + '</p>' +
+      '<div class="notice" style="font-size:1.2rem;text-align:center">' + esc(b.telefono) + '</div>' +
+      '<a class="btn" style="width:100%;margin-top:10px;text-align:center;display:block" href="tel:' + esc(tel) + '">Chiama</a>' +
+      '<button type="button" class="btn sec" style="width:100%;margin-top:10px" data-act="copy" data-text="' + esc(b.telefono) + '">Copia il numero</button>' +
+      '<p class="cap" style="margin-top:10px">Su computer il tasto Chiama può non fare niente: copia il numero.</p>' });
+  }
+  function sbSwipe(dir) { // sezione dopo/prima nella scheda barca
+    var bs = Array.prototype.slice.call(document.querySelectorAll('.sb-tabs [data-act="sb-tab"]')), i = bs.findIndex(function (x) { return x.getAttribute('aria-selected') === 'true'; });
+    if (i < 0 || !bs[i + dir]) return;
+    bs[i + dir].click();
+  }
+  function calVai(v) { // vista del calendario con destinazione esplicita: se c'è già, non fa niente
+    if (V.calVista === v || (v === 'mese' && V.calVista !== 'sett')) return;
+    var b = document.querySelector('[data-act="cal-vista"][data-v="' + v + '"]'); if (b) b.click();
+  }
+  function lavFiltroVai(dir) {
+    var bs = Array.prototype.slice.call(document.querySelectorAll('.chips[aria-label="Filtro lavori"] [data-act="lav-filter"]')), i = bs.findIndex(function (x) { return x.getAttribute('aria-pressed') === 'true'; });
+    if (i < 0 || !bs[i + dir]) return;
+    bs[i + dir].click();
+  }
+  function lavMenu(r) { // tocco lungo: «Fatto…» passa dallo stesso tasto della riga (quindi c'è sempre il cerchio)
+    var fb = r.querySelector(GT_FATTO), hit = r.querySelector('button.hit'); if (!fb) return;
+    var tit = (r.querySelector('.title') || {}).textContent || 'Riga';
+    openSheet({ title: tit, menu: true, body: '<div class="menu">' +
+      '<button type="button" data-act="' + esc(fb.getAttribute('data-act')) + '" data-id="' + esc(fb.getAttribute('data-id')) + '"><span class="ic-circle">' + I.check + '</span><span class="main"><span class="title">Fatto…</span><span class="sub">Si apre la conferma col cerchio</span></span></button>' +
+      (hit ? '<button type="button" data-act="' + esc(hit.getAttribute('data-act')) + '" data-id="' + esc(hit.getAttribute('data-id')) + '"><span class="ic-circle">' + I.wrench + '</span><span class="main"><span class="title">Modifica</span><span class="sub">Apre la scheda per cambiarla</span></span></button>' : '') + '</div>' });
   }
   function sheetSnap(form) { return Array.prototype.map.call(form.querySelectorAll('input,select,textarea'), function (el) { return el.type === 'checkbox' || el.type === 'radio' ? (el.checked ? 1 : 0) : el.value; }).join('|'); }
   function formErr(msg) { var p = $('#form-err'); p.textContent = msg; p.hidden = false; }

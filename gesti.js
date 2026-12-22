@@ -185,7 +185,7 @@
   // opt: sel (righe), ok(riga) -> vero se la riga ha un'azione Fatto, onRight(riga). Solo a destra, solo al rilascio.
   function rowSwipe(opt) {
     var st = document.createElement('style'); st.textContent = opt.sel + '{touch-action:pan-y}'; document.head.appendChild(st);
-    var row = null, x0 = 0, y0 = 0, dx = 0, lock = 0, pid = null;
+    var row = null, x0 = 0, y0 = 0, dx = 0, lock = 0, pid = null, sg = opt.dir === 'l' ? -1 : 1; // sg: +1 scorri a destra, -1 a sinistra
     function reset(r) { if (!r) return; r.classList.remove('gt-rs-d'); r.style.transition = 'transform .18s,box-shadow .18s'; r.style.transform = ''; r.style.boxShadow = ''; setTimeout(function () { r.style.transition = ''; }, 220); }
     document.addEventListener('pointerdown', function (e) {
       if (e.pointerType === 'mouse' && e.button !== 0) { row = null; return; }
@@ -195,14 +195,14 @@
     });
     document.addEventListener('pointermove', function (e) {
       if (!row || e.pointerId !== pid) return;
-      var x = e.clientX - x0, y = e.clientY - y0;
+      var x = (e.clientX - x0) * sg, y = e.clientY - y0;
       if (!lock) {
         if (Math.abs(y) > 10) { lock = -1; return; }
         if (x > 12 && x > Math.abs(y) * 1.8) { lock = 1; row.classList.add('gt-rs-d'); try { row.setPointerCapture(e.pointerId); } catch (er) { } } else return;
       }
       if (lock !== 1) return;
-      dx = Math.max(0, Math.min(150, x)); row.style.transform = 'translateX(' + dx + 'px)';
-      row.style.boxShadow = '-150px 0 0 var(--ok,#4ADE9B)' ;
+      dx = Math.max(0, Math.min(150, x)); row.style.transform = 'translateX(' + (dx * sg) + 'px)';
+      row.style.boxShadow = (sg > 0 ? '-150px' : '150px') + ' 0 0 var(--ok,#4ADE9B)';
       e.preventDefault();
     }, { passive: false });
     function end(e) {
@@ -211,7 +211,7 @@
       // il clic che segue il rilascio non deve aprire la scheda della riga
       var kill = function (ev) { ev.stopPropagation(); ev.preventDefault(); };
       if (moved) r.addEventListener('click', kill, true);
-      setTimeout(function () { r.removeEventListener('click', kill, true); if (go) { lampo(r); opt.onRight(r); } }, go ? 140 : 400);
+      setTimeout(function () { r.removeEventListener('click', kill, true); if (go) { lampo(r); (opt.onRight || opt.onLeft)(r); } }, go ? 140 : 400);
     }
     document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
   }
@@ -230,7 +230,7 @@
       if (armed && e.pointerId !== pid) { cancel(); return; } // secondo dito
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       var t = e.target.closest && e.target.closest(opt.sel);
-      if (!t || e.clientX < 28 || e.clientX > window.innerWidth - 28 || (opt.ok && !opt.ok(t))) return;
+      if (!t || e.clientX < 28 || e.clientX > window.innerWidth - 28 || (opt.ok && !opt.ok(t)) || (opt.skip && opt.skip(e.target))) return;
       el = t; x0 = e.clientX; y0 = e.clientY; pid = e.pointerId; armed = true;
       tm = setTimeout(function () {
         if (!armed || !el) return; var t2 = el; armed = false; lpFired = true; sup(); lampo(t2); opt.onLong(t2);
@@ -243,6 +243,31 @@
     document.addEventListener('touchcancel', cancel);
     document.addEventListener('click', function (e) { if (lpSup) { e.stopPropagation(); e.preventDefault(); } }, true);
     document.addEventListener('contextmenu', function (e) { if (armed || lpSup) e.preventDefault(); }, true);
+  }
+
+  /* ---------- pizzico a due dita (Calendario) ---------- */
+  // opt: sel, ok(el), onOut() (dita che si allargano), onIn() (dita che si stringono). Una volta per gesto, nessun clic al rilascio.
+  function pinch(opt) {
+    var st = document.createElement('style'); st.textContent = opt.sel + '{touch-action:pan-y}'; document.head.appendChild(st);
+    var pts = {}, d0 = 0, done = false, host = null;
+    function dist() { var k = Object.keys(pts); if (k.length < 2) return 0; var a = pts[k[0]], b = pts[k[1]]; return Math.hypot(a.x - b.x, a.y - b.y); }
+    document.addEventListener('pointerdown', function (e) {
+      var t = e.target.closest && e.target.closest(opt.sel); if (!t || (opt.ok && !opt.ok(t))) return;
+      pts[e.pointerId] = { x: e.clientX, y: e.clientY }; host = t;
+      if (Object.keys(pts).length === 2) { d0 = dist(); done = false; }
+    }, true);
+    document.addEventListener('pointermove', function (e) {
+      if (!pts[e.pointerId]) return; pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+      if (Object.keys(pts).length !== 2 || done || !d0) return;
+      var r = dist() / d0;
+      if (r > 1.4) { done = true; opt.onOut(); } else if (r < 0.7) { done = true; opt.onIn(); }
+    });
+    function up(e) {
+      if (!pts[e.pointerId]) return; var wasTwo = Object.keys(pts).length >= 2; delete pts[e.pointerId];
+      if (wasTwo && done) { var kill = function (ev) { ev.stopPropagation(); ev.preventDefault(); }; document.addEventListener('click', kill, true); setTimeout(function () { document.removeEventListener('click', kill, true); }, 450); }
+    }
+    document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+    document.addEventListener('gesturestart', function (e) { if (e.target.closest && e.target.closest(opt.sel)) e.preventDefault(); });
   }
 
   /* ---------- riordina trascinando la maniglia ---------- */
@@ -348,6 +373,26 @@
       if (m === 1 && opt.count > 1 && Math.abs(dx) > 80) opt.onStep(dx < 0 ? 1 : -1);
       if (m) { var kill = function (ev) { ev.stopPropagation(); }; lb.addEventListener('click', kill, { capture: true, once: true }); setTimeout(function () { lb.removeEventListener('click', kill, true); }, 300); }
     }
+    // doppio tocco sull'immagine: zoom 2,5x sul punto toccato, ancora = 1x. Non subito dopo un pizzico.
+    var tap = null, lastPinch = 0;
+    lb.addEventListener('dblclick', function (e) { e.preventDefault(); });
+    lb.addEventListener('pointerdown', function (e) { if (Object.keys(pts).length >= 2) lastPinch = Date.now(); });
+    lb.addEventListener('pointerup', function (e) {
+      var im = img(); if (!im || document.elementFromPoint(e.clientX, e.clientY) !== im || e.pointerType === 'mouse' && e.button !== 0) { tap = null; return; } // (il dito è catturato dalla lightbox: si guarda cosa c'è sotto)
+      var now = Date.now();
+      if (Date.now() - lastPinch < 450 || pinch) { tap = null; return; }
+      if (tap && now - tap.t < 300 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 24) {
+        tap = null; var px = e.clientX, py = e.clientY;
+        setTimeout(function () { // dopo il gestore di rilascio normale, che rimette a posto la foto
+          var i3 = img(); if (!i3) return; i3.style.transition = 'transform .25s';
+          if (sc > 1) { reset(); } else {
+            var r = i3.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+            sc = 2.5; tx = (px - cx) * (1 - sc); ty = (py - cy) * (1 - sc); ap();
+          }
+          setTimeout(function () { var i2 = img(); if (i2) i2.style.transition = ''; }, 300);
+        }, 0);
+      } else tap = { t: now, x: e.clientX, y: e.clientY };
+    });
     lb.addEventListener('pointerup', end); lb.addEventListener('pointercancel', end);
     // un tocco sullo sfondo con la foto ingrandita non chiude: prima si torna a 1x
     lb.addEventListener('click', function (e) { if (sc > 1 && e.target === lb) { e.stopPropagation(); reset(); } }, true);
@@ -383,5 +428,5 @@
     }
     head.addEventListener('pointerup', end); head.addEventListener('pointercancel', end);
   }
-  window.GT = { longPress: longPress, sheetDrag: sheetDrag, rowSwipe: rowSwipe, reorder: reorder, dragCheck: dragCheck, photo: photo, slider: slider, bind: bind, num: num, numScan: numScan, firma: firma, pull: pull, swipe: swipe, slideIn: slideIn, lampo: lampo };
+  window.GT = { pinch: pinch, longPress: longPress, sheetDrag: sheetDrag, rowSwipe: rowSwipe, reorder: reorder, dragCheck: dragCheck, photo: photo, slider: slider, bind: bind, num: num, numScan: numScan, firma: firma, pull: pull, swipe: swipe, slideIn: slideIn, lampo: lampo };
 })();
