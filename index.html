@@ -11169,7 +11169,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       var shHead = form.querySelector('.sheet-head');
       if (shHead && GT.sheetDrag) GT.sheetDrag(shHead, {
         blocked: function () { return !!SHEET.invio; },
-        canClose: function () { return !SHEET.run && !SHEET.foto.length && sheetSnap(form) === shSnap; }, // niente scritto, niente foto, nessun giro aperto
+        canClose: function () { return !(DT.rec && DT.rec.state !== 'inactive') && !SHEET.run && !SHEET.foto.length && sheetSnap(form) === shSnap; }, // niente scritto, niente foto, nessun giro aperto
         onDirty: function () { toast('C\u2019\u00e8 qualcosa di scritto: tocca Annulla per chiudere.'); },
         onClose: function () { closeSheet(); }
       });
@@ -13431,7 +13431,9 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     var u = { stato: 'fatto', modificato: new Date().toISOString() }; if (!l.data) u.data = todayISO(); // senza data prende il giorno in cui è fatta
     if (await w(function () { return r.update(u); })) {
       await syncProg(Object.assign({}, l, u));
-      toastUndo('Lavorazione segnata come fatta', function () { // Annulla: torna lo stato e la data di prima
+      toastUndo('Lavorazione segnata come fatta', function () { // Annulla: solo se nessuno l'ha toccata dopo di noi
+        var cur = S.lavori.find(function (x) { return x.id === l.id; });
+        if (!cur || cur.stato !== 'fatto' || cur.modificato !== u.modificato) { toast('Non si può annullare: la lavorazione è cambiata.'); return; }
         var back = { stato: l.stato || 'da fare', modificato: new Date().toISOString() }; if (u.data) back.data = l.data || null;
         w(function () { return r.update(back); }).then(function (ok) { if (ok) syncProg(Object.assign({}, l, back)); });
       });
