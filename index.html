@@ -6702,7 +6702,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
   function bzBind(form, k) {
     var init = bzRead(form), x = bzGet(k), tm = 0;
     if (x) {
-      Object.keys(x.v).forEach(function (id) { var el = form.querySelector('#' + id); if (el && x.v[id] !== init[id] && x.v[id] !== '__nuova') bzPut(el, x.v[id]); });
+      Object.keys(x.v).forEach(function (id) { if (id === 'f-barca' && /^lav:./.test(k)) return; /* chiave per barca: la barca è quella scelta ora, non quella di una bozza vecchia */ var el = form.querySelector('#' + id); if (el && x.v[id] !== init[id] && x.v[id] !== '__nuova') bzPut(el, x.v[id]); });
       var bar = document.createElement('div'); bar.className = 'bz-bar';
       bar.innerHTML = '<span>Ripreso quello che avevi lasciato a metà ' + esc(bzQuando(x.t)) + '.</span><button type="button" class="link">Ricomincia</button>';
       bar.querySelector('button').addEventListener('click', function () { bzVia(k); Object.keys(init).forEach(function (id) { var el = form.querySelector('#' + id); if (el) bzPut(el, init[id]); }); bar.remove(); });
@@ -11114,6 +11114,11 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     // scorri la riga a destra: Fatto (apre la stessa conferma col cerchio) — solo dove la pagina non scorre di lato
     var GT_FATTO = 'button.chk[data-act="done-scad"],button.chk[data-act="done-lav"]'; // solo dove Fatto apre la conferma col cerchio (Rientrato scrive subito: resta il pulsante)
     GT.rowSwipe({ sel: '.row', ok: function (r) { return !!r.querySelector(GT_FATTO) && V.tab !== 'programma' && V.tab !== 'calendario' && V.tab !== 'scheda' && !document.body.classList.contains('locked') && !document.getElementById('lightbox'); }, onRight: function (r) { var b = r.querySelector(GT_FATTO); if (b) b.click(); } });
+    // barche: tocco lungo = foglio «Aggiungi» con la barca; scorri a destra = nuova lavorazione con la barca; «+» tenuto premuto = «Aggiungi» generale. Nessun gesto salva.
+    var gtBarca = function () { return S.canWrite && S.status === 'ready' && V.tab === 'barche' && !document.body.classList.contains('locked') && !document.getElementById('lightbox'); };
+    GT.longPress({ sel: '#boat-list .row[data-act="open-boat"]', ok: gtBarca, onLong: function (r) { addMenu(null, r.getAttribute('data-id')); } });
+    GT.rowSwipe({ sel: '#boat-list .row[data-act="open-boat"]', ok: gtBarca, onRight: function (r) { lavSheet(null, r.getAttribute('data-id')); } });
+    GT.longPress({ sel: 'button.icon-btn[aria-label="Aggiungi"]', ok: function (b) { var a = b.getAttribute('data-act'); return a !== 'add-menu' && a !== 'new-entry' && V.tab !== 'scheda' && S.canWrite && S.status === 'ready' && !document.body.classList.contains('locked') && !document.getElementById('lightbox'); }, onLong: function () { addMenu(); } });
     // riordina trascinando la maniglia: categorie, voci della lista di controllo, ricambi dei modelli
     GT.reorder({ handle: '.cat-row > .gt-h', row: '.cat-row', onMove: function (from, to) {
       var l = CATEGORIE.filter(function (c) { return c !== 'Altro'; }); if (from >= l.length) return; to = Math.min(to, l.length - 1);
