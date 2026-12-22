@@ -11114,16 +11114,37 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     // scorri la riga a destra: Fatto (apre la stessa conferma col cerchio) — solo dove la pagina non scorre di lato
     var GT_FATTO = 'button.chk[data-act="done-scad"],button.chk[data-act="done-lav"]'; // solo dove Fatto apre la conferma col cerchio (Rientrato scrive subito: resta il pulsante)
     GT.rowSwipe({ sel: '.row', ok: function (r) { return !!r.querySelector(GT_FATTO) && V.tab !== 'programma' && V.tab !== 'calendario' && V.tab !== 'scheda' && !document.body.classList.contains('locked') && !document.getElementById('lightbox'); }, onRight: function (r) { var b = r.querySelector(GT_FATTO); if (b) b.click(); } });
-    // scadenze: scorri a sinistra = «Rimanda a domani» (cerchio di conferma + Annulla). Solo scadenze delle barche, non fatte, con data di oggi o passata,
-    // non in ritardo per le ore motore e con la data vera passata da non più di 7 giorni (la data vera si ricorda in `rimandata`).
+    // scorri a sinistra = «Rimanda a domani» (cerchio di conferma + Annulla): scadenze delle barche e lavorazioni da fare con una data.
+    // Solo se non fatte, con data di oggi o passata, non in ritardo per le ore motore (scadenze) e con la data vera passata da non più di 7 giorni (si ricorda in `rimandata`).
     var gtRim = function (r) {
-      var b = r.querySelector('button.chk[data-act="done-scad"]'); if (!b || !S.canWrite || S.status !== 'ready') return null;
-      var s = S.scadenze.find(function (x) { return x.id === b.getAttribute('data-id'); });
-      if (!s || s.fatta || !s.data || s.data >= addDays(todayISO(), 1)) return null;
-      var i = scadInfo(s); if (i.oreLeft != null && i.oreLeft <= 0) return null;
-      return daysUntil(rimOrig(s)) >= -7 ? s : null;
+      if (!S.canWrite || S.status !== 'ready') return null;
+      var dom = addDays(todayISO(), 1), b = r.querySelector('button.chk[data-act="done-scad"]');
+      if (b) {
+        var s = S.scadenze.find(function (x) { return x.id === b.getAttribute('data-id'); });
+        if (!s || s.fatta || !s.data || s.data >= dom) return null;
+        var i = scadInfo(s); if (i.oreLeft != null && i.oreLeft <= 0) return null;
+        return daysUntil(rimOrig(s)) >= -7 ? { coll: 'scadenze', it: s } : null;
+      }
+      b = r.querySelector('button.chk[data-act="done-lav"]'); if (!b) return null;
+      var l = (S.lavoriAll || S.lavori || []).find(function (x) { return x.id === b.getAttribute('data-id'); });
+      if (!l || !l.stato || l.stato === 'fatto' || l.stato === 'in_corso' || l.fonte === 'scheda' || (l.fuori && l.fuori.ditta) || !l.data || l.data >= dom) return null;
+      return daysUntil(rimOrig(l)) >= -7 ? { coll: 'lavori', it: l } : null;
     };
-    GT.rowSwipe({ sel: '.row', dir: 'l', color: 'var(--soon,#FFB547)', ok: function (r) { return !!gtRim(r) && V.tab !== 'programma' && V.tab !== 'calendario' && V.tab !== 'scheda' && !document.body.classList.contains('locked') && !document.getElementById('lightbox'); }, onLeft: function (r) { var s = gtRim(r); if (s) rimandaSheet(s); } });
+    GT.rowSwipe({ sel: '.row', dir: 'l', color: 'var(--soon,#FFB547)', ok: function (r) { return !!gtRim(r) && V.tab !== 'programma' && V.tab !== 'calendario' && V.tab !== 'scheda' && !document.body.classList.contains('locked') && !document.getElementById('lightbox'); }, onLeft: function (r) { var x = gtRim(r); if (x) rimandaSheet(x.coll, x.it); } });
+    // scorri a sinistra per «Togli»: clicca lo stesso tasto della riga (voce della lista di controllo: ha «Annulla»; categoria: apre il cerchio). Nessuna scorciatoia nuova.
+    GT.rowSwipe({ sel: '.row.cat-row, .ck', dir: 'l', color: 'var(--late,#FF6B5E)', ok: function (r) { return S.canWrite && S.status === 'ready' && !document.getElementById('lightbox') && !!r.querySelector('[data-act="cat-del"],[data-act="ck-del"]'); }, skip: function (t) { return !!(t.closest && t.closest('.gt-h,input')); }, onLeft: function (r) { var b = r.querySelector('[data-act="cat-del"],[data-act="ck-del"]'); if (b) b.click(); } });
+    // scorri di lato tra le schede in basso: solo da spazio libero, e non dove la pagina già scorre di lato (Scheda lavoro, Calendario, Programma, dentro una barca, strisce)
+    GT.swipe({
+      canStart: function (t, p) {
+        if ((V.tab !== 'lavori' && V.tab !== 'barche') || (V.tab === 'barche' && V.boatId) || window.matchMedia('(min-width: 768px) and (min-height: 500px)').matches || !gtLibero(t) || p.clientX < 28 || p.clientX > innerWidth - 28) return false;
+        if (t.closest && t.closest('button,a,input,select,textarea,label,.row,.ck,.sb-tabs,.chips,.thumbs,.gt-num,.map-box,canvas,svg,table,[data-gt-noswipe],[data-gt-slide],#tabs,#top')) return false;
+        for (var n = t; n && n !== document.body; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 2 && /(auto|scroll)/.test(getComputedStyle(n).overflowX)) return false;
+        return true;
+      },
+      onLeft: function () { if (V.tab === 'lavori') tabVai('barche'); }, onRight: function () { if (V.tab === 'barche') tabVai('lavori'); }
+    });
+    // doppio tocco sul titolo in alto = torna in cima alla pagina (non scrive niente)
+    (function () { var last = 0, lx = 0, ly = 0; var st = document.createElement('style'); st.textContent = '#top h1{touch-action:manipulation}'; document.head.appendChild(st); document.addEventListener('pointerup', function (e) { if (!(e.target.closest && e.target.closest('#top h1')) || document.body.classList.contains('locked') || document.getElementById('lightbox')) { last = 0; return; } var n = Date.now(); if (n - last < 320 && Math.abs(e.clientX - lx) < 24 && Math.abs(e.clientY - ly) < 24) { last = 0; window.scrollTo({ top: 0, behavior: 'smooth' }); } else { last = n; lx = e.clientX; ly = e.clientY; } }); })();
     // barche: tocco lungo = foglio «Aggiungi» con la barca; scorri a destra = nuova lavorazione con la barca; «+» tenuto premuto = «Aggiungi» generale. Nessun gesto salva.
     var gtBarca = function () { return S.canWrite && S.status === 'ready' && V.tab === 'barche' && !document.body.classList.contains('locked') && !document.getElementById('lightbox'); };
     GT.longPress({ sel: '#boat-list .row[data-act="open-boat"]', ok: gtBarca, onLong: function (r) { addMenu(null, r.getAttribute('data-id')); } });
@@ -11222,6 +11243,9 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       '<a class="btn" style="width:100%;margin-top:10px;text-align:center;display:block" href="tel:' + esc(tel) + '">Chiama</a>' +
       '<button type="button" class="btn sec" style="width:100%;margin-top:10px" data-act="copy" data-text="' + esc(b.telefono) + '">Copia il numero</button>' +
       '<p class="cap" style="margin-top:10px">Su computer il tasto Chiama può non fare niente: copia il numero.</p>' });
+  }
+  function tabVai(t) { // scheda in basso con destinazione esplicita (Lavorazioni e Barche)
+    var b = document.querySelector('#tabs .tabs-inner .tab[data-act="tab"][data-tab="' + t + '"]'); if (b) b.click();
   }
   function sbSwipe(dir) { // sezione dopo/prima nella scheda barca
     var bs = Array.prototype.slice.call(document.querySelectorAll('.sb-tabs [data-act="sb-tab"]')), i = bs.findIndex(function (x) { return x.getAttribute('aria-selected') === 'true'; });
@@ -13398,20 +13422,22 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
   // «Rimanda a domani»: scrive solo la data, `rimandata` ({da: data vera, a: domani}) e «modificato». `rimandata` vale solo finché data == a:
   // se qualcuno cambia la data (Fatto, modifica a mano) il conto riparte da zero. Annulla rimette la data solo se nessuno ha toccato la scadenza dopo.
   function rimOrig(s) { return s.rimandata && s.rimandata.a === s.data && s.rimandata.da ? s.rimandata.da : s.data; }
-  function rimandaSheet(s) {
-    var dom = addDays(todayISO(), 1), vecchia = s.data, orig = rimOrig(s), b = boatById(s.barcaId), gg = -daysUntil(orig);
+  function rimandaSheet(coll, s) {
+    var dom = addDays(todayISO(), 1), vecchia = s.data, orig = rimOrig(s), gg = -daysUntil(orig), isS = coll === 'scadenze';
+    var b = isS ? boatById(s.barcaId) : null, quando = isS ? (b ? boatLabel(b) : '') : lavBoatLabel(s), titolo = isS ? (s.tipo || 'Scadenza') : (s.titolo || 'Lavorazione');
     var ritardo = gg > 0 ? 'Scaduta da ' + gg + (gg === 1 ? ' giorno' : ' giorni') : 'Scade oggi';
+    if (!isS) ritardo = gg > 0 ? 'In ritardo di ' + gg + (gg === 1 ? ' giorno' : ' giorni') : 'Prevista oggi';
     openSheet({ title: 'Rimandare a domani?', slide: 'Scorri per rimandare a domani',
-      body: '<p class="context">' + esc(s.tipo || 'Scadenza') + (b ? ' · ' + esc(boatLabel(b)) : '') + '</p>' +
+      body: '<p class="context">' + esc(titolo) + (quando ? ' · ' + esc(quando) : '') + '</p>' +
         '<p class="context"><b style="font-size:1.15em">' + esc(ritardo) + '</b>' + (orig !== vecchia ? ' (dal ' + esc(fmtDate(orig)) + ')' : '') + '</p>' +
-        '<p class="context">Da ' + esc(fmtDate(vecchia)) + ' a <b>' + esc(fmtDate(dom)) + '</b>. ' + (num(s.oreScadenza) != null ? 'Le ore motore restano come sono.' : 'La ripetizione resta com’è.') + '</p>' +
-        (s.offertaIl ? '<p class="context">Il cliente è già stato avvisato di questa scadenza: l’avviso resta com’è.</p>' : ''),
+        '<p class="context">Da ' + esc(fmtDate(vecchia)) + ' a <b>' + esc(fmtDate(dom)) + '</b>. ' + (isS ? (num(s.oreScadenza) != null ? 'Le ore motore restano come sono.' : 'La ripetizione resta com’è.') : 'Cambia anche il giorno nel Programma e nel Calendario; il resto della lavorazione resta com’è.') + '</p>' +
+        (isS && s.offertaIl ? '<p class="context">Il cliente è già stato avvisato di questa scadenza: l’avviso resta com’è.</p>' : ''),
       onSubmit: async function () {
-        var ref = S.db.collection('scadenze').doc(s.id), now = new Date().toISOString();
+        var ref = S.db.collection(coll).doc(s.id), now = new Date().toISOString();
         if (!(await w(function () { return ref.update({ data: dom, rimandata: { da: orig, a: dom }, modificato: now }); }))) return false;
         toastUndo('Rimandata a domani.', function () {
-          var cur = (S.scadenze || []).find(function (x) { return x.id === s.id; });
-          if (!cur || cur.fatta || cur.data !== dom || cur.modificato !== now || num(cur.oreScadenza) !== num(s.oreScadenza)) { toast('Non si può annullare: la scadenza è cambiata.'); return; }
+          var cur = (isS ? S.scadenze : (S.lavoriAll || S.lavori || [])).find(function (x) { return x.id === s.id; });
+          if (!cur || cur.data !== dom || cur.modificato !== now || (isS ? (cur.fatta || num(cur.oreScadenza) !== num(s.oreScadenza)) : cur.stato !== s.stato)) { toast('Non si può annullare: ' + (isS ? 'la scadenza' : 'la lavorazione') + ' è cambiata.'); return; }
           w(function () { return ref.update({ data: vecchia, rimandata: s.rimandata || null, modificato: new Date().toISOString() }); });
         });
         return true;

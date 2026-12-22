@@ -190,7 +190,7 @@
     document.addEventListener('pointerdown', function (e) {
       if (e.pointerType === 'mouse' && e.button !== 0) { row = null; return; }
       var r = e.target.closest && e.target.closest(opt.sel);
-      if (!r || e.clientX < 28 || e.clientX > window.innerWidth - 28 || r.closest('[data-gt-noswipe]') || (opt.ok && !opt.ok(r))) { row = null; return; }
+      if (!r || e.clientX < 28 || e.clientX > window.innerWidth - 28 || r.closest('[data-gt-noswipe]') || (opt.ok && !opt.ok(r)) || (opt.skip && opt.skip(e.target))) { row = null; return; }
       row = r; x0 = e.clientX; y0 = e.clientY; dx = 0; lock = 0; pid = e.pointerId;
     });
     document.addEventListener('pointermove', function (e) {
