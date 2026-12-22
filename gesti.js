@@ -32,7 +32,14 @@
     /* entrata di lato tra le schede */
     '@keyframes gt-il{from{opacity:.2;transform:translateX(28px)}to{opacity:1;transform:none}}@keyframes gt-ir{from{opacity:.2;transform:translateX(-28px)}to{opacity:1;transform:none}}' +
     '.gt-in-l{animation:gt-il .22s ease-out}.gt-in-r{animation:gt-ir .22s ease-out}' +
-    '@media (prefers-reduced-motion:reduce){.gt-flash,.gt-in-l,.gt-in-r{animation:none}}';
+    /* scorri la riga, riordino, spunta trascinando, foto */
+    '.gt-rs{touch-action:pan-y}.gt-rs.gt-rs-d{transition:none;position:relative;z-index:1}' +
+    '.gt-h{flex:none;width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:var(--muted,#93A8C2);touch-action:none;user-select:none;-webkit-user-select:none;border:0;background:none;font-size:1.3rem;cursor:grab}' +
+    '.gt-up{position:relative;z-index:3;background:var(--card-2,#1A3150);box-shadow:0 8px 20px rgba(0,0,0,.5);transition:none!important}' +
+    '.gt-mv{transition:transform .16s}' +
+    '.gt-cb{flex:none;touch-action:none}.gt-pr{background:var(--accent-bg,rgba(46,196,182,.15))}' +
+    '.gt-num button{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;touch-action:manipulation}' +
+    '@media (prefers-reduced-motion:reduce){.gt-flash,.gt-in-l,.gt-in-r,.gt-mv{animation:none;transition:none}}';
   var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
 
   var ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
@@ -76,8 +83,23 @@
     var top = Math.max(max, parse(inp.value) || 0); // un valore già salvato più alto del massimo non viene tagliato
     function put(v) { v = Math.max(min, Math.min(top, v)); inp.value = dec(v, step); inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); }
     function cur() { var n = parse(inp.value); return n == null ? 0 : n; }
-    mn.addEventListener('click', function () { put(cur() - step); lampo(inp); });
-    pl.addEventListener('click', function () { put(cur() + step); lampo(inp); });
+    // tocco = un passo; tenendo premuto ripete, e dopo un po' accelera (x5, x10) solo dove il massimo è almeno 100
+    function hold(b, dir) {
+      var t = null, iv = null, n = 0, held = false;
+      function stop() { clearTimeout(t); clearTimeout(iv); t = iv = null; if (held) { lampo(inp); setTimeout(function () { held = false; }, 60); } }
+      b.addEventListener('pointerdown', function (e) {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        stop(); held = false; n = 0;
+        t = setTimeout(function () {
+          held = true;
+          (function loop() { var m = top >= 100 ? (n > 20 ? 10 : n > 8 ? 5 : 1) : 1; put(cur() + dir * step * m); n++; iv = setTimeout(loop, n > 20 ? 60 : n > 8 ? 90 : 170); })();
+        }, 400);
+      });
+      ['pointerup', 'pointercancel', 'pointerleave', 'blur'].forEach(function (ev) { b.addEventListener(ev, stop); });
+      b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+      b.addEventListener('click', function (e) { if (held) { e.preventDefault(); return; } put(cur() + dir * step); lampo(inp); });
+    }
+    hold(mn, -1); hold(pl, 1);
     var y0 = null, v0 = 0, drag = false, px = 0;
     inp.addEventListener('pointerdown', function (e) { if (e.pointerType === 'mouse' && e.button !== 0) return; y0 = e.clientY; px = e.clientX; v0 = cur(); drag = false; });
     inp.addEventListener('pointermove', function (e) {
@@ -158,5 +180,129 @@
   }
   function slideIn(el, dir) { if (!el) return; var c = dir === 'l' ? 'gt-in-l' : 'gt-in-r'; el.classList.remove('gt-in-l', 'gt-in-r'); void el.offsetWidth; el.classList.add(c); setTimeout(function () { el.classList.remove(c); }, 300); }
 
-  window.GT = { slider: slider, bind: bind, num: num, numScan: numScan, firma: firma, pull: pull, swipe: swipe, slideIn: slideIn, lampo: lampo };
+
+  /* ---------- scorri la riga a destra: Fatto (apre la conferma di sempre) ---------- */
+  // opt: sel (righe), ok(riga) -> vero se la riga ha un'azione Fatto, onRight(riga). Solo a destra, solo al rilascio.
+  function rowSwipe(opt) {
+    var st = document.createElement('style'); st.textContent = opt.sel + '{touch-action:pan-y}'; document.head.appendChild(st);
+    var row = null, x0 = 0, y0 = 0, dx = 0, lock = 0, pid = null;
+    function reset(r) { if (!r) return; r.classList.remove('gt-rs-d'); r.style.transition = 'transform .18s,box-shadow .18s'; r.style.transform = ''; r.style.boxShadow = ''; setTimeout(function () { r.style.transition = ''; }, 220); }
+    document.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) { row = null; return; }
+      var r = e.target.closest && e.target.closest(opt.sel);
+      if (!r || e.clientX < 28 || e.clientX > window.innerWidth - 28 || r.closest('[data-gt-noswipe]') || (opt.ok && !opt.ok(r))) { row = null; return; }
+      row = r; x0 = e.clientX; y0 = e.clientY; dx = 0; lock = 0; pid = e.pointerId;
+    });
+    document.addEventListener('pointermove', function (e) {
+      if (!row || e.pointerId !== pid) return;
+      var x = e.clientX - x0, y = e.clientY - y0;
+      if (!lock) {
+        if (Math.abs(y) > 10) { lock = -1; return; }
+        if (x > 12 && x > Math.abs(y) * 1.8) { lock = 1; row.classList.add('gt-rs-d'); try { row.setPointerCapture(e.pointerId); } catch (er) { } } else return;
+      }
+      if (lock !== 1) return;
+      dx = Math.max(0, Math.min(150, x)); row.style.transform = 'translateX(' + dx + 'px)';
+      row.style.boxShadow = '-150px 0 0 var(--ok,#4ADE9B)' ;
+      e.preventDefault();
+    }, { passive: false });
+    function end(e) {
+      if (!row) return; var r = row, go = lock === 1 && dx >= 90, moved = dx > 12; row = null; lock = 0;
+      reset(r);
+      // il clic che segue il rilascio non deve aprire la scheda della riga
+      var kill = function (ev) { ev.stopPropagation(); ev.preventDefault(); };
+      if (moved) r.addEventListener('click', kill, true);
+      setTimeout(function () { r.removeEventListener('click', kill, true); if (go) { lampo(r); opt.onRight(r); } }, go ? 140 : 400);
+    }
+    document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+  }
+
+  /* ---------- riordina trascinando la maniglia ---------- */
+  // opt: handle (selettore maniglia), row (selettore riga), onMove(da, a, riga). Solo dalla maniglia, salva al rilascio.
+  function reorder(opt) {
+    document.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      var hd = e.target.closest && e.target.closest(opt.handle); if (!hd) return;
+      var r = hd.closest(opt.row), host = r && r.parentNode; if (!host) return;
+      e.preventDefault(); e.stopPropagation();
+      var rows = Array.prototype.filter.call(host.children, function (c) { return c.matches(opt.row); });
+      var i = rows.indexOf(r), to = i, y0 = e.clientY, sy = window.scrollY, last = e.clientY, raf = 0;
+      var hh = rows.length > 1 ? Math.abs(rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().top) : r.offsetHeight;
+      r.classList.add('gt-up'); rows.forEach(function (x) { if (x !== r) x.classList.add('gt-mv'); });
+      try { hd.setPointerCapture(e.pointerId); } catch (er) { }
+      function layout() {
+        var d = last - y0 + (window.scrollY - sy); r.style.transform = 'translateY(' + d + 'px)';
+        to = Math.max(0, Math.min(rows.length - 1, Math.round(i + d / hh)));
+        rows.forEach(function (x, k) { if (x === r) return; var m = 0; if (i < to && k > i && k <= to) m = -hh; if (i > to && k < i && k >= to) m = hh; x.style.transform = m ? 'translateY(' + m + 'px)' : ''; });
+      }
+      function tick() { var h = window.innerHeight, sp = last < 70 ? -10 : last > h - 70 ? 10 : 0; if (sp) { window.scrollBy(0, sp); layout(); } raf = requestAnimationFrame(tick); }
+      raf = requestAnimationFrame(tick);
+      function mv(ev) { last = ev.clientY; layout(); }
+      function up() {
+        cancelAnimationFrame(raf); hd.removeEventListener('pointermove', mv); hd.removeEventListener('pointerup', up); hd.removeEventListener('pointercancel', cn);
+        rows.forEach(function (x) { x.classList.remove('gt-mv', 'gt-up'); x.style.transform = ''; });
+        if (to !== i) { host.insertBefore(r, to > i ? rows[to].nextSibling : rows[to]); lampo(r); opt.onMove(i, to, r); }
+      }
+      function cn() { cancelAnimationFrame(raf); hd.removeEventListener('pointermove', mv); hd.removeEventListener('pointerup', up); hd.removeEventListener('pointercancel', cn); rows.forEach(function (x) { x.classList.remove('gt-mv', 'gt-up'); x.style.transform = ''; }); }
+      hd.addEventListener('pointermove', mv); hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', cn);
+    });
+  }
+
+  /* ---------- spunta trascinando ---------- */
+  // opt: row (selettore riga), box (selettore del quadratino), index(riga) -> numero, get(riga) -> spuntata?, onRange(da, a, valore). Parte dal quadratino o dopo 250 ms di pressione sulla riga.
+  function dragCheck(opt) {
+    var rows = null, start = -1, val = true, moved = false, pend = null, armed = false, pid = null, y0 = 0, host = null;
+    function list() { return Array.prototype.slice.call(host.querySelectorAll(opt.row)); }
+    function at(e) { var el = document.elementFromPoint(e.clientX, e.clientY), r = el && el.closest && el.closest(opt.row); return r && host.contains(r) ? rows.indexOf(r) : -1; }
+    function paint(a, b) { rows.forEach(function (r, k) { r.classList.toggle('gt-pr', k >= a && k <= b); }); }
+    function clear() { clearTimeout(pend); pend = null; if (rows) rows.forEach(function (r) { r.classList.remove('gt-pr'); }); }
+    document.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      var r = e.target.closest && e.target.closest(opt.row); if (!r || r.closest('[data-gt-noswipe]')) return;
+      host = r.parentNode; rows = list(); start = rows.indexOf(r); moved = false; armed = false; pid = e.pointerId; y0 = e.clientY; val = !opt.get(r);
+      if (e.target.closest(opt.box)) { armed = true; }
+      else pend = setTimeout(function () { armed = true; lampo(r); }, 250);
+    });
+    document.addEventListener('pointermove', function (e) {
+      if (start < 0 || e.pointerId !== pid) return;
+      if (!armed) { if (Math.abs(e.clientY - y0) > 10) { clearTimeout(pend); start = -1; } return; } // ha iniziato a scorrere: niente spunte
+      e.preventDefault();
+      var i = at(e); if (i < 0) return; if (i !== start) moved = true; if (moved) paint(Math.min(start, i), Math.max(start, i));
+    }, { passive: false });
+    function end(e) {
+      if (start < 0) return; clearTimeout(pend); var s = start; start = -1;
+      if (armed && moved) { var i = at(e); if (i < 0) i = s; var a = Math.min(s, i), b = Math.max(s, i); clear(); lampo(host); opt.onRange(a, b, val); e.preventDefault && e.preventDefault(); var kill = function (ev) { ev.stopPropagation(); ev.preventDefault(); }; document.addEventListener('click', kill, { capture: true, once: true }); setTimeout(function () { document.removeEventListener('click', kill, true); }, 350); }
+      else clear();
+    }
+    document.addEventListener('pointerup', end); document.addEventListener('pointercancel', function () { start = -1; clear(); });
+  }
+
+  /* ---------- foto a schermo intero: di lato = altra foto, giù = chiudi ---------- */
+  // lb = elemento a schermo intero; opt: count, onStep(+1/-1), onClose(). Ferma gli altri gesti (aggiorna, schede) finché la foto è aperta.
+  function photo(lb, opt) {
+    var x0 = 0, y0 = 0, dx = 0, dy = 0, mode = 0, on = false;
+    var img = function () { return lb.querySelector('img'); };
+    ['touchstart', 'touchmove', 'touchend'].forEach(function (ev) { lb.addEventListener(ev, function (e) { e.stopPropagation(); }, { passive: true }); });
+    lb.style.touchAction = 'none';
+    lb.addEventListener('pointerdown', function (e) {
+      if (e.target.closest('.acts')) return; on = true; mode = 0; x0 = e.clientX; y0 = e.clientY; dx = dy = 0;
+      try { lb.setPointerCapture(e.pointerId); } catch (er) { }
+    });
+    lb.addEventListener('pointermove', function (e) {
+      if (!on) return; var x = e.clientX - x0, y = e.clientY - y0, im = img(); if (!im) return;
+      if (!mode) { if (Math.abs(x) < 10 && Math.abs(y) < 10) return; mode = Math.abs(x) > Math.abs(y) ? 1 : 2; im.style.transition = 'none'; }
+      if (mode === 1 && opt.count > 1) { dx = x; im.style.transform = 'translateX(' + dx + 'px)'; }
+      else if (mode === 2) { dy = Math.max(0, y); im.style.transform = 'translateY(' + dy + 'px)'; im.style.opacity = String(1 - Math.min(.6, dy / 400)); }
+    });
+    function end() {
+      if (!on) return; on = false; var im = img(), m = mode; mode = 0; if (!im) return;
+      im.style.transition = 'transform .18s,opacity .18s';
+      if (m === 2 && dy > 110) { opt.onClose(); return; }
+      im.style.transform = ''; im.style.opacity = '';
+      if (m === 1 && opt.count > 1 && Math.abs(dx) > 80) opt.onStep(dx < 0 ? 1 : -1);
+      if (m) { var kill = function (ev) { ev.stopPropagation(); }; lb.addEventListener('click', kill, { capture: true, once: true }); setTimeout(function () { lb.removeEventListener('click', kill, true); }, 300); }
+    }
+    lb.addEventListener('pointerup', end); lb.addEventListener('pointercancel', end);
+  }
+
+  window.GT = { rowSwipe: rowSwipe, reorder: reorder, dragCheck: dragCheck, photo: photo, slider: slider, bind: bind, num: num, numScan: numScan, firma: firma, pull: pull, swipe: swipe, slideIn: slideIn, lampo: lampo };
 })();

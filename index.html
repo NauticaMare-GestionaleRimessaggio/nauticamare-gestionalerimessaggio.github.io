@@ -538,6 +538,9 @@ button.row:active, .row .hit:active { opacity: .65; }
 .sr-row input, .car-row input { width: 100%; min-width: 0; min-height: 44px; font: inherit; font-size: 16px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
 #f-righe:not(:empty) { display: flex; flex-direction: column; gap: 8px; margin-top: -4px; }
 .rc-row { display: grid; grid-template-columns: minmax(0, 1fr) 76px 40px; gap: 8px; align-items: center; }
+.rc-row.gt-hh { grid-template-columns: 44px minmax(0, 1fr) 76px 40px; }
+.ck input[data-ck] { touch-action: none; }
+.ck .gt-h { margin: -8px 0 -8px -8px; }
 .rc-x { height: 44px; border: 0; border-radius: 8px; background: var(--card-2); color: var(--muted); font-size: 1.2rem; }
 .bt-rows { display: flex; flex-direction: column; gap: 10px; }
 .bt-row { display: flex; flex-direction: column; gap: 6px; }
@@ -709,6 +712,8 @@ a.btn { text-decoration: none; }
   font-size: .92rem; font-weight: 600; box-shadow: 0 6px 20px rgba(0, 0, 0, .5);
 }
 .toast.err { background: var(--late); color: #fff; }
+.toast button { margin-left: 14px; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; padding: 6px 4px; }
+.ck .gt-cb { width: 44px; height: 44px; margin: -10px -10px -10px -12px; display: flex; align-items: center; justify-content: center; }
 
 /* Tabelle e riepiloghi */
 .pc-only { display: none; }
@@ -1183,6 +1188,13 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
   function toast(msg, isErr) {
     var t = $('#toast'); t.textContent = msg; t.className = 'toast' + (isErr ? ' err' : ''); t.hidden = false;
     clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.hidden = true; }, isErr ? 4500 : 2200);
+  }
+  var undoFn = null;
+  function toastUndo(msg, fn) {
+    var t = $('#toast'); t.textContent = msg + ' '; undoFn = fn;
+    var b = document.createElement('button'); b.type = 'button'; b.setAttribute('data-act', 'toast-undo'); b.textContent = 'Annulla'; t.appendChild(b);
+    t.className = 'toast'; t.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.hidden = true; undoFn = null; }, 6000);
   }
   function errMsg(code) {
     if (code === 'quota_exceeded') return 'Spazio dati esaurito: elimina qualche voce vecchia e riprova.';
@@ -9184,7 +9196,9 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       if (mk && o.barcaId) { closeSheet(); afterMove(o.barcaId, mk); }
     }
     else if (act === 'op-reopen') { o.stato = 'aperta'; o.completataIl = null; saveOp({ stato: 'aperta', completataIl: null }); }
-    else if (act === 'op-del') { t.setAttribute('data-act', 'op-del2'); t.textContent = 'Tocca di nuovo per eliminare'; return; }
+    else if (act === 'op-del') {
+      if (window.GT) { var oD = o; gtConferma('Eliminare il servizio?', esc(oD.nome || oD.titolo || 'Servizio') + '. I tempi segnati nelle schede restano.', 'Scorri per eliminare', function () { return delSeq([S.db.collection('operazioni').doc(oD.id)]).then(function (ok) { if (ok) toast('Servizio eliminato: i tempi segnati nelle schede restano'); }); }, true); return; }
+      t.setAttribute('data-act', 'op-del2'); t.textContent = 'Tocca di nuovo per eliminare'; return; }
     else if (act === 'op-del2') { var oid = o.id; closeSheet(); delSeq([S.db.collection('operazioni').doc(oid)]).then(function (ok) { if (ok) toast('Servizio eliminato: i tempi segnati nelle schede restano'); }); return; }
     renderOp();
   }
@@ -9385,7 +9399,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     var h = '<p class="context" style="margin-top:12px">Le categorie dei lavori e degli articoli del magazzino. La categoria si sceglie da sola mentre scrivete: guarda il testo, lo storico e le lavorazioni dello stesso cliente.</p>';
     h += '<div class="group">' + CATEGORIE.map(function (c, i) {
       var u = catUse(c), fixed = c === 'Altro';
-      return '<div class="row cat-row"><button type="button" class="main" data-act="cat-open" data-i="' + i + '" aria-label="Apri ' + esc(c) + '"><span class="title">' + esc(c) + '</span><span class="sub">' + esc(u.lav + (u.lav === 1 ? ' lavoro' : ' lavori') + (u.mag ? ' · ' + u.mag + (u.mag === 1 ? ' articolo' : ' articoli') : '') + (fixed ? ' · quando non si riconosce' : '')) + '</span></button>' + (adm && !fixed ? '' : '<span class="side cat-go">' + I.right + '</span>') +
+      return '<div class="row cat-row">' + (adm && !fixed && window.GT ? '<button type="button" class="gt-h" data-gt-h aria-label="Trascina per spostare">&#8801;</button>' : '') + '<button type="button" class="main" data-act="cat-open" data-i="' + i + '" aria-label="Apri ' + esc(c) + '"><span class="title">' + esc(c) + '</span><span class="sub">' + esc(u.lav + (u.lav === 1 ? ' lavoro' : ' lavori') + (u.mag ? ' · ' + u.mag + (u.mag === 1 ? ' articolo' : ' articoli') : '') + (fixed ? ' · quando non si riconosce' : '')) + '</span></button>' + (adm && !fixed ? '' : '<span class="side cat-go">' + I.right + '</span>') +
         (adm && !fixed ? '<span class="side" style="flex-direction:row;gap:4px">' + (i > 0 ? '<button type="button" class="mini" data-act="cat-up" data-i="' + i + '" aria-label="Sposta su">↑</button>' : '') +
           '<button type="button" class="mini" data-act="cat-ren" data-i="' + i + '">Rinomina</button><button type="button" class="mini" data-act="cat-del" data-i="' + i + '">Togli</button></span>' : '') + '</div>';
     }).join('') + '</div>';
@@ -9442,7 +9456,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
   function catDelSheet(i) {
     var old = CATEGORIE[i]; if (!old || old === 'Altro') return;
     var u = catUse(old);
-    openSheet({ title: 'Togli categoria', submitLabel: 'Togli', body: '<p class="context">Togli «' + esc(old) + '» dall’elenco. ' +
+    openSheet({ title: 'Togli categoria', submitLabel: 'Togli', slide: window.GT ? 'Scorri per togliere la categoria' : '', slideDanger: true, body: '<p class="context">Togli «' + esc(old) + '» dall’elenco. ' +
       (u.lav || u.mag ? esc(u.lav + (u.lav === 1 ? ' lavoro passa' : ' lavori passano')) + ' ad «Altro»' + (u.mag ? ' e ' + u.mag + (u.mag === 1 ? ' articolo resta' : ' articoli restano') + ' senza categoria' : '') + '.' : 'Non è usata da nessun lavoro.') + '</p>',
       onSubmit: async function () {
         var al = catAlias(); al[old] = 'Altro';
@@ -9749,9 +9763,13 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     } else if (k === 'cerca') {
       FS.busy = 'cerca'; render();
       F.nonUsate().then(function (l) { FS.busy = ''; FS.lista = l; render(); }, fsErr);
-    } else if (k === 'togli') {
+    } else if (k === 'togli' || k === 'togli2') {
       var l = FS.lista || []; if (!l.length) return;
-      if (!confirm('Tolgo per sempre ' + l.length + (l.length === 1 ? ' foto' : ' foto') + '? Non si potranno recuperare.')) return;
+      if (k === 'togli') {
+        var fmsg = 'Tolgo per sempre ' + l.length + (l.length === 1 ? ' foto' : ' foto') + '? Non si potranno recuperare.';
+        if (window.GT) { gtConferma('Togliere le foto?', esc(fmsg), 'Scorri per togliere le foto', function () { fsAzione('togli2'); }, true); return; }
+        if (!confirm(fmsg)) return;
+      }
       FS.busy = 'togli'; render();
       F.pulisci(l, function (a, n) { fsProg('Tolgo le foto: ' + a + ' di ' + n + '…'); }).then(function (n) { FS.busy = ''; FS.prog = ''; FS.lista = null; FS.carico = false; FS.info = null; render(); toast(n === 1 ? 'Tolta 1 foto' : 'Tolte ' + n + ' foto'); }, fsErr);
     } else if (k === 'file') {
@@ -11055,14 +11073,14 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
   /* Gesti al tocco (gesti.js): quali numeri si trascinano. [passo, minimo, massimo, piccolo] */
   var GT_NUM = { '#f-oreE': [0.5, 0, 24], '#f-vbk': [1, 0, 20], '#f-arrQ': [1, 0, 999], '#f-arrR': [1, 0, 999], '.mo-o': [0.5, 0, 999, 1], '.mo-rq': [1, 0, 999, 1],
     '#f-oreF': [1, 0, 99999], '#f-oreMotoreL': [1, 0, 99999], '[id^="f-oreN"]': [1, 0, 99999], '[id^="f-oreG"]': [1, 0, 99999], '#f-tgo': [1, 0, 99999], '#f-tgg': [1, 0, 99999], '#f-oreS': [1, 0, 99999], '[id^="f-vbo"]': [1, 0, 99999],
-    '#f-oreStima': [0.5, 0, 999], '#f-pdu': [0.5, 0, 24], '#f-mq0': [1, 0, 99999], '#f-mmin': [1, 0, 99999], '#f-rq': [1, 0, 99999] };
+    '#f-oreStima': [0.5, 0, 999], '#f-pdu': [0.5, 0, 24], '#f-mq0': [1, 0, 99999], '#f-mmin': [1, 0, 99999], '#f-rq': [1, 0, 99999], '#f-oreLavoro': [0.5, 0, 24] };
   document.addEventListener('gtdone', function (e) {
     if (e.detail === 'del') { if (SHEET.onDelete) SHEET.onDelete(); }
     else if (e.detail === 'consegna') { var fc = document.getElementById('sheet-form'); if (fc) fc.dispatchEvent(new Event('gtdone-consegna')); }
     else if (e.detail === 'submit') { var f = document.getElementById('sheet-form'); if (f) f.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); }
   });
   // tirare giù per aggiornare e scorrere di lato tra Oggi / Domani / Settimana (gesti.js)
-  function gtLibero(t) { return !document.body.classList.contains('locked') && S.status === 'ready' && !(t.closest && t.closest('canvas,svg,input,textarea,select,[data-gt-nopull]')); }
+  function gtLibero(t) { return !document.body.classList.contains('locked') && !document.getElementById('lightbox') && S.status === 'ready' && !(t.closest && t.closest('canvas,svg,input,textarea,select,[data-gt-nopull]')); }
   // calendario: mese o settimana avanti/indietro; scheda lavoro: giorno dopo/prima; programma: Oggi/Domani/Settimana
   function gtSwipe(dir) {
     if (V.tab === 'programma') { progSwipe(dir); return; }
@@ -11084,6 +11102,26 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       canStart: function (t, p) { return (V.tab === 'programma' || V.tab === 'calendario' || V.tab === 'scheda') && gtLibero(t) && p.clientX > 28 && p.clientX < innerWidth - 28 && !(t.closest && t.closest('.chips,[data-gt-noswipe]')); },
       onLeft: function () { gtSwipe(1); }, onRight: function () { gtSwipe(-1); }
     });
+    // scorri la riga a destra: Fatto (apre la stessa conferma col cerchio) — solo dove la pagina non scorre di lato
+    var GT_FATTO = 'button.chk[data-act="done-scad"],button.chk[data-act="done-lav"],button.chk[data-act="lf-rientro"]';
+    GT.rowSwipe({ sel: '.row', ok: function (r) { return !!r.querySelector(GT_FATTO) && V.tab !== 'programma' && V.tab !== 'calendario' && V.tab !== 'scheda' && !document.body.classList.contains('locked') && !document.getElementById('lightbox'); }, onRight: function (r) { var b = r.querySelector(GT_FATTO); if (b) b.click(); } });
+    // riordina trascinando la maniglia: categorie, voci della lista di controllo, ricambi dei modelli
+    GT.reorder({ handle: '.cat-row > .gt-h', row: '.cat-row', onMove: function (from, to) {
+      var l = CATEGORIE.filter(function (c) { return c !== 'Altro'; }); if (from >= l.length) return; to = Math.min(to, l.length - 1);
+      var m = l.splice(from, 1)[0]; l.splice(to, 0, m); catSave(l, catAlias());
+    } });
+    GT.reorder({ handle: '#run-box .ck > .gt-h', row: '#run-box .ck', onMove: function (from, to) {
+      if (!SHEET.run) return; var m = SHEET.run.voci.splice(from, 1)[0]; SHEET.run.voci.splice(to, 0, m); saveRun(); renderRun();
+    } });
+    GT.reorder({ handle: '.rc-row > .gt-h', row: '.rc-row.gt-hh', onMove: function () { } }); // l'ordine si legge dal modulo quando si salva
+    // spunta trascinando nella lista di controllo: dal quadratino o con pressione lunga
+    GT.dragCheck({ row: '#run-box .ck', box: 'input[data-ck]', get: function (r) { return r.classList.contains('done'); },
+      onRange: function (a, b, val) {
+        if (!SHEET.run || !S.canWrite) return; var prev = SHEET.run.voci.map(function (v) { return !!v.ok; }), n = 0;
+        for (var k = a; k <= b; k++) { if (SHEET.run.voci[k] && !!SHEET.run.voci[k].ok !== val) { SHEET.run.voci[k].ok = val; n++; } }
+        if (!n) return; saveRun(); renderRun();
+        toastUndo(n + (n === 1 ? ' voce ' : ' voci ') + (val ? 'spuntate' : 'tolte dalle fatte'), function () { if (!SHEET.run) return; SHEET.run.voci.forEach(function (v, k) { v.ok = prev[k]; }); saveRun(); renderRun(); });
+      } });
   }
   function openSheet(o) {
     closeSheet();
@@ -11276,7 +11314,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     return false;
   }
   function rcRow(r) {
-    return '<div class="rc-row"' + (r && r.kit ? ' data-kit="' + esc(r.kit) + '"' : '') + '><input class="rc-n" type="text" list="mag-list" value="' + esc(r && r.nome || '') + '" placeholder="Ricambio o materiale" aria-label="Ricambio o materiale">' +
+    return '<div class="rc-row' + (window.GT ? ' gt-hh' : '') + '"' + (r && r.kit ? ' data-kit="' + esc(r.kit) + '"' : '') + '>' + (window.GT ? '<button type="button" class="gt-h" data-gt-h aria-label="Trascina per spostare">&#8801;</button>' : '') + '<input class="rc-n" type="text" list="mag-list" value="' + esc(r && r.nome || '') + '" placeholder="Ricambio o materiale" aria-label="Ricambio o materiale">' +
       '<input class="rc-q" type="text" inputmode="decimal" value="' + esc(r && num(r.qta) != null ? String(r.qta).replace('.', ',') : '') + '" placeholder="Q.tà" aria-label="Quantità">' +
       '<button type="button" class="rc-x" data-act="rc-del" aria-label="Togli ricambio">×</button></div>';
   }
@@ -11431,6 +11469,15 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       (boatId && S.canWrite ? '<button type="button" class="btn danger-ghost" data-act="ph-boat-del" data-boat="' + esc(boatId) + '" data-id="' + esc(id) + '">Togli dalla scheda</button>' : '') + '</div>';
     d.addEventListener('click', function (e) { if (e.target === d) closeLightbox(); });
     document.body.appendChild(d);
+    if (window.GT) { // foto della stessa fila: di lato = altra foto, giù = chiudi
+      var el0 = document.querySelector('[data-act="photo"][data-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]'), box = el0 && (el0.closest('.thumbs') || el0.parentNode), list = [];
+      if (box) Array.prototype.forEach.call(box.querySelectorAll('[data-act="photo"][data-id]'), function (x) { var k = x.getAttribute('data-id'); if (list.indexOf(k) < 0) list.push(k); });
+      var cur = Math.max(0, list.indexOf(id));
+      GT.photo(d, { count: list.length, onClose: closeLightbox, onStep: function (dir) {
+        cur = (cur + dir + list.length) % list.length; var im = d.querySelector('img'); if (!im) return;
+        im.src = blobSrc(list[cur]); im.setAttribute('data-blob', list[cur]); var pb = d.querySelector('[data-act="ph-boat-del"]'); if (pb) pb.setAttribute('data-id', list[cur]); im.style.transform = ''; im.style.opacity = ''; GT.slideIn(im, dir > 0 ? 'l' : 'r');
+      } });
+    }
   }
   function closeLightbox() { var d = $('#lightbox'); if (d) d.remove(); }
 
@@ -13242,8 +13289,15 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     });
   }
   // conferma col cerchio per azioni difficili da annullare: titolo, frase, testo del cerchio, cosa fare
-  function gtConferma(titolo, frase, cerchio, fn) {
-    openSheet({ title: titolo, slide: cerchio, body: '<p class="context">' + frase + '</p>', onSubmit: async function () { await fn(); return true; } });
+  function gtMapRemove(bid) {
+    if (!bid) return;
+    var isM = bid.indexOf('m:') === 0, ref = isM ? S.db.collection('mezzi').doc(bid.slice(2)) : S.db.collection('barche').doc(bid); delete M.pend[bid]; M.sel = null; M.move = false;
+    if (!isM) { var cr0 = carrierOf(bid); if (cr0) { var cref = S.db.collection('mezzi').doc(cr0.id); w(function () { return cref.update({ barcaId: null }); }); } }
+    w(function () { return ref.update({ mappa: null }); }).then(function (ok) { if (ok) toast(isM ? 'Mezzo tolto dalla mappa' : 'Barca tolta dalla mappa'); });
+    mapDraw();
+  }
+  function gtConferma(titolo, frase, cerchio, fn, danger) {
+    openSheet({ title: titolo, slide: cerchio, slideDanger: !!danger, body: '<p class="context">' + frase + '</p>', onSubmit: async function () { await fn(); return true; } });
   }
   // il varo è la consegna della barca in acqua: si conferma trascinando il cerchio
   function variVaroSheet(v) {
@@ -13329,7 +13383,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     var own = S.ckBarca[ckKey(c.barcaId, c.modelloId)];
     var h = '<div class="progress"><i style="width:' + (tot ? Math.round(ok * 100 / tot) : 0) + '%"></i></div><p class="cap" style="margin:6px 0 0">' + ok + ' di ' + tot + ' voci fatte' + (done ? ' · completata il ' + esc(fmtDate(c.completataIl)) : '') + '</p>';
     h += '<div class="group" style="margin-top:12px">' + c.voci.map(function (v, i) {
-      return '<div class="ck' + (v.ok ? ' done' : '') + '"><label><input type="checkbox" data-ck="' + i + '"' + (v.ok ? ' checked' : '') + (S.canWrite ? '' : ' disabled') + '><span class="t">' + esc(v.t) + '</span></label>' +
+      return '<div class="ck' + (v.ok ? ' done' : '') + '">' + (S.canWrite && window.GT ? '<button type="button" class="gt-h" data-gt-h aria-label="Trascina per spostare">&#8801;</button>' : '') + '<label><input type="checkbox" data-ck="' + i + '"' + (v.ok ? ' checked' : '') + (S.canWrite ? '' : ' disabled') + '><span class="t">' + esc(v.t) + '</span></label>' +
         (S.canWrite ? '<button type="button" class="ck-x" data-act="ck-del" data-i="' + i + '" aria-label="Togli voce">×</button>' : '') + '</div>';
     }).join('') + '</div>';
     if (S.canWrite) {
@@ -13563,7 +13617,8 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       case 'start-check': startCheck(t.getAttribute('data-boat')); break;
       case 'ck-start': createRun(t.getAttribute('data-boat'), id); break;
       case 'open-run': x = S.check.find(function (c) { return c.id === id; }); if (x) runSheet(x); break;
-      case 'ck-del': if (SHEET.run) { SHEET.run.voci.splice(+t.getAttribute('data-i'), 1); saveRun(); renderRun(); } break;
+      case 'ck-del': if (SHEET.run) { var cki = +t.getAttribute('data-i'), ckr = SHEET.run.voci.splice(cki, 1)[0]; saveRun(); renderRun(); toastUndo('Voce tolta', function () { if (SHEET.run && ckr) { SHEET.run.voci.splice(cki, 0, ckr); saveRun(); renderRun(); } }); } break;
+      case 'toast-undo': if (undoFn) { var uf = undoFn; undoFn = null; $('#toast').hidden = true; uf(); } break;
       case 'ck-complete': if (SHEET.run) { SHEET.run.stato = 'completata'; SHEET.run.completataIl = todayISO(); saveRun(); renderRun(); toast('Checklist completata'); } break;
       case 'ck-reopen': if (SHEET.run) { SHEET.run.stato = 'aperta'; SHEET.run.completataIl = null; saveRun(); renderRun(); } break;
       case 'ck-save-boat':
@@ -13670,12 +13725,8 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
         (function (bid) { clearTimeout(rotTimers[bid]); rotTimers[bid] = setTimeout(function () { savePos(bid); }, 700); })(M.sel);
         break;
       case 'm-remove':
-        (function (bid) {
-          var isM = bid.indexOf('m:') === 0, ref = isM ? S.db.collection('mezzi').doc(bid.slice(2)) : S.db.collection('barche').doc(bid); delete M.pend[bid]; M.sel = null; M.move = false;
-          if (!isM) { var cr0 = carrierOf(bid); if (cr0) { var cref = S.db.collection('mezzi').doc(cr0.id); w(function () { return cref.update({ barcaId: null }); }); } }
-          w(function () { return ref.update({ mappa: null }); }).then(function (ok) { if (ok) toast(isM ? 'Mezzo tolto dalla mappa' : 'Barca tolta dalla mappa'); });
-          mapDraw();
-        })(M.sel);
+        if (window.GT && M.sel) { var mrBid = M.sel; gtConferma('Togliere dalla mappa?', 'Sparisce dal punto in cui \u00e8 sulla mappa. Resta nell\u2019elenco.', 'Scorri per togliere dalla mappa', function () { M.sel = mrBid; gtMapRemove(mrBid); }, true); break; }
+        gtMapRemove(M.sel);
         break;
       case 'm-zoom':
         x = $('#map-root'); if (!x) break;
@@ -13756,7 +13807,9 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       case 'str-tog': strToggle(t.getAttribute('data-k')); break;
       case 'ai-key': aiKeySave(); break;
       case 'mis-u': (function () { var f = t.getAttribute('data-f'), u = t.getAttribute('data-u'); if (f === 'k') V.misKu = u; else if (f === 'fd') V.misFdu = u; else if (f === 'fp') V.misFpu = u; })(); render(); break;
-      case 'ass-no': if (confirm('Rifiutare la richiesta?')) assDecide(id, false); break;
+      case 'ass-no':
+        if (window.GT) { gtConferma('Rifiutare la richiesta?', 'La richiesta passa a rifiutata e chi l\u2019ha fatta lo vede.', 'Scorri per rifiutare', function () { return assDecide(id, false); }, true); break; }
+        if (confirm('Rifiutare la richiesta?')) assDecide(id, false); break;
       case 'new-attr': if (S.canWrite) attrSheet(null, t.getAttribute('data-boat') || V.boatId); break;
       case 'new-comp': if (S.canWrite) compSheet(null, t.getAttribute('data-boat') || V.boatId); break;
       case 'edit-comp': x = (S.comp || []).find(function (a) { return a.id === id; }); if (x && S.canWrite) compSheet(x); break;
