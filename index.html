@@ -792,6 +792,8 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
 @media (max-width: 767px), (max-height: 499px) {
   .top .add-top { display: none; }
   .fab { display: grid; place-items: center; position: fixed; right: 16px; bottom: calc(98px + env(safe-area-inset-bottom, 0px)); width: 56px; height: 56px; border: 0; border-radius: 50%; background: var(--accent); color: var(--accent-ink); box-shadow: 0 8px 22px rgba(0, 0, 0, .45); z-index: 5; touch-action: manipulation; }
+  .fab { transition: transform .2s ease, opacity .2s ease; } .fab.fab-off { transform: translateY(90px); opacity: 0; pointer-events: none; }
+  body.has-fab .toast { max-width: calc(100% - 100px); margin-right: 80px; }
   .fab svg { width: 28px; height: 28px; } .fab:active { transform: scale(.94); }
   body.locked .fab { display: none; } body.has-fab .app { padding-bottom: calc(168px + env(safe-area-inset-bottom, 0px)); }
 }
@@ -1047,6 +1049,7 @@ html[data-tema="sole"] { color-scheme: light;
   --vio: #5133C7; --vio-bg: rgba(81, 51, 199, .12); --brand: #06002E; --scrim: rgba(10, 26, 46, .5);
   --fade: linear-gradient(180deg, #FFFFFF, #F8FAFD); --edge: #C0CFE0; }
 html[data-tema="sole"] body { background: var(--bg); }
+html[data-tema="sole"] img.logo { background: var(--brand); border-radius: 12px; padding: 3px 14px; box-sizing: content-box; }
 html[data-tema="sole"] .top { background: rgba(255, 255, 255, .92); border-bottom: 1px solid var(--edge); }
 html[data-tema="sole"] .group, html[data-tema="sole"] .tile, html[data-tema="sole"] .feat-card { box-shadow: 0 2px 10px rgba(10, 26, 46, .08); }
 html[data-tema="sole"] .feat-card { background: linear-gradient(135deg, #FFFFFF 0%, #EAF1F9 100%); }
@@ -11242,6 +11245,8 @@ html[data-tema="sole"] .dv-p.msv { color: #00695A; } html[data-tema="sole"] .dv-
       onLeft: function () { if (V.tab === 'lavori') tabVai('barche'); }, onRight: function () { if (V.tab === 'barche') tabVai('lavori'); }
     });
     // doppio tocco sul titolo in alto = torna in cima alla pagina (non scrive niente)
+    /* il «+» tondo si nasconde scorrendo in giù (non copre «Fatto») e torna scorrendo in su o fermandosi */
+    (function () { var y0 = window.scrollY, tm = 0; window.addEventListener('scroll', function () { var f = document.querySelector('.fab'); if (!f) return; var y = window.scrollY; if (y > y0 + 6 && y > 60) f.classList.add('fab-off'); else if (y < y0 - 6 || y <= 60) f.classList.remove('fab-off'); y0 = y; clearTimeout(tm); tm = setTimeout(function () { var g = document.querySelector('.fab'); if (g) g.classList.remove('fab-off'); }, 700); }, { passive: true }); })();
     /* doppio tocco sulla scheda già aperta in basso = torna in cima (come su iPhone); il primo tocco la riporta alla pagina iniziale */
     (function () { var last = 0, lx = 0, ly = 0; document.addEventListener('pointerup', function (e) { var tb = e.target.closest && e.target.closest('#tabs .tabs-inner .tab'); if (!tb || document.body.classList.contains('locked') || document.getElementById('lightbox')) { last = 0; return; } var n = Date.now(); if (n - last < 350 && Math.abs(e.clientX - lx) < 30 && Math.abs(e.clientY - ly) < 30 && tb.getAttribute('aria-current') === 'page') { last = 0; window.scrollTo({ top: 0, behavior: 'smooth' }); } else { last = n; lx = e.clientX; ly = e.clientY; } }); })();
     (function () { var last = 0, lx = 0, ly = 0; var st = document.createElement('style'); st.textContent = '#top h1{touch-action:manipulation}'; document.head.appendChild(st); document.addEventListener('pointerup', function (e) { if (!(e.target.closest && e.target.closest('#top h1')) || document.body.classList.contains('locked') || document.getElementById('lightbox')) { last = 0; return; } var n = Date.now(); if (n - last < 320 && Math.abs(e.clientX - lx) < 24 && Math.abs(e.clientY - ly) < 24) { last = 0; window.scrollTo({ top: 0, behavior: 'smooth' }); } else { last = n; lx = e.clientX; ly = e.clientY; } }); })();
