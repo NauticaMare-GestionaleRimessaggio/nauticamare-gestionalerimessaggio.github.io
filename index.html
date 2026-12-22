@@ -13430,15 +13430,20 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     openSheet({ title: 'Rimandare a domani?', slide: 'Scorri per rimandare a domani',
       body: '<p class="context">' + esc(titolo) + (quando ? ' · ' + esc(quando) : '') + '</p>' +
         '<p class="context"><b style="font-size:1.15em">' + esc(ritardo) + '</b>' + (orig !== vecchia ? ' (dal ' + esc(fmtDate(orig)) + ')' : '') + '</p>' +
-        '<p class="context">Da ' + esc(fmtDate(vecchia)) + ' a <b>' + esc(fmtDate(dom)) + '</b>. ' + (isS ? (num(s.oreScadenza) != null ? 'Le ore motore restano come sono.' : 'La ripetizione resta com’è.') : 'Cambia anche il giorno nel Programma e nel Calendario; il resto della lavorazione resta com’è.') + '</p>' +
+        '<p class="context">Da ' + esc(fmtDate(vecchia)) + ' a <b>' + esc(fmtDate(dom)) + '</b>. ' + (isS ? (num(s.oreScadenza) != null ? 'Le ore motore restano come sono.' : 'La ripetizione resta com’è.') : (progsOfLav(s.id).length > 1 ? 'Le cose da fare collegate nel Programma sono più d’una e restano sul loro giorno; il resto della lavorazione resta com’è.' : 'Cambia anche il giorno nel Programma e nel Calendario; il resto della lavorazione resta com’è.')) + '</p>' +
         (isS && s.offertaIl ? '<p class="context">Il cliente è già stato avvisato di questa scadenza: l’avviso resta com’è.</p>' : ''),
       onSubmit: async function () {
         var ref = S.db.collection(coll).doc(s.id), now = new Date().toISOString();
         if (!(await w(function () { return ref.update({ data: dom, rimandata: { da: orig, a: dom }, modificato: now }); }))) return false;
+        if (!isS) await syncProg(Object.assign({}, s, { data: dom })); // il Programma segue la lavorazione, come nella modifica a mano
         toastUndo('Rimandata a domani.', function () {
           var cur = (isS ? S.scadenze : (S.lavoriAll || S.lavori || [])).find(function (x) { return x.id === s.id; });
           if (!cur || cur.data !== dom || cur.modificato !== now || (isS ? (cur.fatta || num(cur.oreScadenza) !== num(s.oreScadenza)) : cur.stato !== s.stato)) { toast('Non si può annullare: ' + (isS ? 'la scadenza' : 'la lavorazione') + ' è cambiata.'); return; }
-          w(function () { return ref.update({ data: vecchia, rimandata: s.rimandata || null, modificato: new Date().toISOString() }); });
+          w(function () { return ref.update({ data: vecchia, rimandata: s.rimandata || null, modificato: new Date().toISOString() }); }).then(function (ok) {
+            if (!ok || isS) return;
+            var pl = progsOfLav(s.id); // rimette il giorno solo se la cosa da fare collegata è ancora quella spostata da noi (un giorno cambiato a mano nel frattempo resta)
+            if (pl.length === 1 && pl[0].data === dom) syncProg(Object.assign({}, s, { data: vecchia }));
+          });
         });
         return true;
       } });
