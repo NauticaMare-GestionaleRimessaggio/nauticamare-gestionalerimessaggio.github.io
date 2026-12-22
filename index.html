@@ -52,7 +52,7 @@
   --track: #1D3555;
   --ink: #EAF2FB;
   --muted: #93A8C2;
-  --dim: #5B7393;
+  --dim: #8AA2BF; /* contrasto 5:1 sulle schede (prima #5B7393, 3,3:1) */
   --accent: #2EC4B6;
   --accent-ink: #03201D;
   --late: #FF6B5E; --soon: #FFB547; --ok: #4ADE9B;
@@ -179,6 +179,7 @@ button.row:active, .row .hit:active { opacity: .65; }
 .title, .sub, .status { display: block; }
 .title { font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .sub { color: var(--muted); font-size: .86rem; line-height: 1.35; overflow-wrap: anywhere; margin-top: 2px; }
+.sub-1 { display: flex; min-width: 0; white-space: nowrap; overflow-wrap: normal; } .sub-m { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .sub-r { flex: 0 0 auto; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
 .status { font-size: .86rem; font-weight: 600; margin-top: 3px; }
 .status.late { color: var(--late); } .status.soon { color: var(--soon); } .status.ok { color: var(--ok); }
 .side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
@@ -636,6 +637,7 @@ a.btn { text-decoration: none; }
 }
 .tab span { display: block; max-width: 100%; overflow-wrap: anywhere; }
 .tab svg { width: 24px; height: 24px; }
+.tab { touch-action: manipulation; }
 .tab[aria-current="page"] { color: var(--accent); }
 .tab .badge {
   position: absolute; top: 0; left: calc(50% + 6px); min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px;
@@ -1565,11 +1567,12 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     if (next && next.i.level === 'late') pill = '<span class="pill late">Scaduta</span>';
     else if (next && next.i.level === 'soon') pill = '<span class="pill soon">In arrivo</span>';
     var dk = doveOf(b);
-    var sub1 = [b.modello, num(b.lunghezza) != null ? fmtNum(b.lunghezza, 2) + ' m' : '', dk === 'porto' || dk === 'terzi' ? doveLuogo(b) : ''].filter(Boolean).map(esc).join(' · ');
+    var sub1r = [num(b.lunghezza) != null ? fmtNum(b.lunghezza, 2) + ' m' : '', dk === 'porto' || dk === 'terzi' ? doveLuogo(b) : ''].filter(Boolean).map(esc).join(' · ');
+    var sub1 = (b.modello || sub1r) ? '<span class="sub-m">' + esc(b.modello || '') + '</span>' + (sub1r ? '<span class="sub-r">' + (b.modello ? '\u00a0· ' : '') + sub1r + '</span>' : '') : '';
     var sub2 = [b.proprietario, b.stato].filter(Boolean).map(esc).join(' · ');
     return '<button type="button" class="row" data-act="open-boat" data-id="' + esc(b.id) + '">' + doveIco(dk) +
       '<span class="main"><span class="title" style="font-size:1.08rem">' + esc(b.nome || 'Senza nome') + '</span>' +
-      (sub1 ? '<span class="sub">' + sub1 + '</span>' : '') + (sub2 ? '<span class="sub">' + sub2 + '</span>' : '') +
+      (sub1 ? '<span class="sub sub-1">' + sub1 + '</span>' : '') + (sub2 ? '<span class="sub">' + sub2 + '</span>' : '') +
       (miss.length ? '<span class="sub t-soon">Manca: ' + esc(miss.join(', ')) + '</span>' : '') + '</span>' +
       '<span class="dv-col">' + dovePill(b) + pill + '</span></button>';
   }
@@ -11144,6 +11147,8 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       onLeft: function () { if (V.tab === 'lavori') tabVai('barche'); }, onRight: function () { if (V.tab === 'barche') tabVai('lavori'); }
     });
     // doppio tocco sul titolo in alto = torna in cima alla pagina (non scrive niente)
+    /* doppio tocco sulla scheda già aperta in basso = torna in cima (come su iPhone); il primo tocco la riporta alla pagina iniziale */
+    (function () { var last = 0, lx = 0, ly = 0; document.addEventListener('pointerup', function (e) { var tb = e.target.closest && e.target.closest('#tabs .tabs-inner .tab'); if (!tb || document.body.classList.contains('locked') || document.getElementById('lightbox')) { last = 0; return; } var n = Date.now(); if (n - last < 350 && Math.abs(e.clientX - lx) < 30 && Math.abs(e.clientY - ly) < 30 && tb.getAttribute('aria-current') === 'page') { last = 0; window.scrollTo({ top: 0, behavior: 'smooth' }); } else { last = n; lx = e.clientX; ly = e.clientY; } }); })();
     (function () { var last = 0, lx = 0, ly = 0; var st = document.createElement('style'); st.textContent = '#top h1{touch-action:manipulation}'; document.head.appendChild(st); document.addEventListener('pointerup', function (e) { if (!(e.target.closest && e.target.closest('#top h1')) || document.body.classList.contains('locked') || document.getElementById('lightbox')) { last = 0; return; } var n = Date.now(); if (n - last < 320 && Math.abs(e.clientX - lx) < 24 && Math.abs(e.clientY - ly) < 24) { last = 0; window.scrollTo({ top: 0, behavior: 'smooth' }); } else { last = n; lx = e.clientX; ly = e.clientY; } }); })();
     // barche: tocco lungo = foglio «Aggiungi» con la barca; scorri a destra = nuova lavorazione con la barca; «+» tenuto premuto = «Aggiungi» generale. Nessun gesto salva.
     var gtBarca = function () { return S.canWrite && S.status === 'ready' && V.tab === 'barche' && !document.body.classList.contains('locked') && !document.getElementById('lightbox'); };

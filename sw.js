@@ -3,7 +3,7 @@
    Librerie esterne (Firebase, mappa 3D, caratteri): la copia salvata, aggiornata in background.
    Librerie nostre in lib/ (ECharts): la copia salvata; si scaricano solo la prima volta che servono. Una versione nuova = un nome di file nuovo.
    I dati non passano di qui: li gestisce Firebase. */
-var V = 'nm-v16'; // v4: librerie con l'impronta (integrity), le copie vecchie salvate senza vanno buttate; v5: anche Firebase
+var V = 'nm-v17'; // v4: librerie con l'impronta (integrity), le copie vecchie salvate senza vanno buttate; v5: anche Firebase
 var CORE = ['./', './index.html', './nm-fb.js', './gesti.js', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-180.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(V).then(function (c) { return c.addAll(CORE); }).then(function () { return self.skipWaiting(); }));
