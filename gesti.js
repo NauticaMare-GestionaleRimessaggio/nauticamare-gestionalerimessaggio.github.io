@@ -280,20 +280,38 @@
   // lb = elemento a schermo intero; opt: count, onStep(+1/-1), onClose(). Ferma gli altri gesti (aggiorna, schede) finché la foto è aperta.
   function photo(lb, opt) {
     var x0 = 0, y0 = 0, dx = 0, dy = 0, mode = 0, on = false;
+    var pts = {}, sc = 1, tx = 0, ty = 0, d0 = 0, s0 = 1, pinch = false, pan = null;
     var img = function () { return lb.querySelector('img'); };
+    function clampPan() { var im = img(); if (!im) return; var mx = Math.max(0, (im.offsetWidth * sc - window.innerWidth) / 2 + 60), my = Math.max(0, (im.offsetHeight * sc - window.innerHeight) / 2 + 60); tx = Math.max(-mx, Math.min(mx, tx)); ty = Math.max(-my, Math.min(my, ty)); }
+    function ap() { var im = img(); if (!im) return; clampPan(); lb.classList.toggle('gt-zoom', sc > 1.05); im.style.transformOrigin = 'center'; im.style.transform = sc === 1 && !tx && !ty ? '' : 'translate(' + tx + 'px,' + ty + 'px) scale(' + sc + ')'; }
+    function reset() { sc = 1; tx = ty = 0; pinch = false; pan = null; ap(); }
+    lb._gtZoom = reset; // chiamata quando cambia la foto
     ['touchstart', 'touchmove', 'touchend'].forEach(function (ev) { lb.addEventListener(ev, function (e) { e.stopPropagation(); }, { passive: true }); });
     lb.style.touchAction = 'none';
+    lb.addEventListener('gesturestart', function (e) { e.preventDefault(); }); // Safari: niente zoom della pagina
+    function dist() { var k = Object.keys(pts); if (k.length < 2) return 0; var a = pts[k[0]], b = pts[k[1]]; return Math.hypot(a.x - b.x, a.y - b.y); }
     lb.addEventListener('pointerdown', function (e) {
-      if (e.target.closest('.acts')) return; on = true; mode = 0; x0 = e.clientX; y0 = e.clientY; dx = dy = 0;
+      if (e.target.closest('.acts')) return;
+      pts[e.pointerId] = { x: e.clientX, y: e.clientY };
       try { lb.setPointerCapture(e.pointerId); } catch (er) { }
+      var n = Object.keys(pts).length;
+      if (n === 2) { pinch = true; on = false; mode = 0; d0 = dist(); s0 = sc; var im = img(); if (im) im.style.transition = 'none'; return; }
+      if (sc > 1) { pan = { x: e.clientX, y: e.clientY, tx: tx, ty: ty }; var im2 = img(); if (im2) im2.style.transition = 'none'; return; }
+      on = true; mode = 0; x0 = e.clientX; y0 = e.clientY; dx = dy = 0;
     });
     lb.addEventListener('pointermove', function (e) {
+      if (pts[e.pointerId]) pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+      if (pinch && Object.keys(pts).length >= 2) { var d = dist(); if (d0 > 0) { sc = Math.max(1, Math.min(4, s0 * d / d0)); ap(); } return; }
+      if (pan && sc > 1) { tx = pan.tx + (e.clientX - pan.x); ty = pan.ty + (e.clientY - pan.y); ap(); return; }
       if (!on) return; var x = e.clientX - x0, y = e.clientY - y0, im = img(); if (!im) return;
       if (!mode) { if (Math.abs(x) < 10 && Math.abs(y) < 10) return; mode = Math.abs(x) > Math.abs(y) ? 1 : 2; im.style.transition = 'none'; }
       if (mode === 1 && opt.count > 1) { dx = x; im.style.transform = 'translateX(' + dx + 'px)'; }
       else if (mode === 2) { dy = Math.max(0, y); im.style.transform = 'translateY(' + dy + 'px)'; im.style.opacity = String(1 - Math.min(.6, dy / 400)); }
     });
-    function end() {
+    function end(e) {
+      var wasMulti = pinch || pan; delete pts[e.pointerId];
+      if (pinch) { if (Object.keys(pts).length < 2) { pinch = false; var im0 = img(); if (im0) im0.style.transition = 'transform .18s'; if (sc < 1.05) reset(); else { pan = null; var r = Object.keys(pts)[0]; if (r) pan = { x: pts[r].x, y: pts[r].y, tx: tx, ty: ty }; } } }
+      if (wasMulti) { if (!Object.keys(pts).length) { pan = null; var k = function (ev) { ev.stopPropagation(); ev.preventDefault(); }; lb.addEventListener('click', k, { capture: true, once: true }); setTimeout(function () { lb.removeEventListener('click', k, true); }, 350); } return; }
       if (!on) return; on = false; var im = img(), m = mode; mode = 0; if (!im) return;
       im.style.transition = 'transform .18s,opacity .18s';
       if (m === 2 && dy > 110) { opt.onClose(); return; }
@@ -302,7 +320,39 @@
       if (m) { var kill = function (ev) { ev.stopPropagation(); }; lb.addEventListener('click', kill, { capture: true, once: true }); setTimeout(function () { lb.removeEventListener('click', kill, true); }, 300); }
     }
     lb.addEventListener('pointerup', end); lb.addEventListener('pointercancel', end);
+    // un tocco sullo sfondo con la foto ingrandita non chiude: prima si torna a 1x
+    lb.addEventListener('click', function (e) { if (sc > 1 && e.target === lb) { e.stopPropagation(); reset(); } }, true);
   }
 
-  window.GT = { rowSwipe: rowSwipe, reorder: reorder, dragCheck: dragCheck, photo: photo, slider: slider, bind: bind, num: num, numScan: numScan, firma: firma, pull: pull, swipe: swipe, slideIn: slideIn, lampo: lampo };
+  // Tira giù la barra del foglio per chiuderlo: solo dalla barra in alto, oltre 110 px, e solo se nel modulo non c'è niente di scritto.
+  function sheetDrag(head, opt) {
+    var sheet = head.closest('.sheet'), id = null, y0 = 0, x0 = 0, dy = 0, on = false, dead = false;
+    if (!sheet || head._gtSD) return; head._gtSD = 1;
+    head.style.touchAction = 'none';
+    function back() { sheet.style.transition = 'transform .2s'; sheet.style.transform = ''; setTimeout(function () { sheet.style.transition = ''; }, 220); }
+    head.addEventListener('pointerdown', function (e) {
+      if (id !== null || e.target.closest('button,a,input,select,textarea')) return;
+      if (opt.blocked && opt.blocked()) return;
+      id = e.pointerId; y0 = e.clientY; x0 = e.clientX; dy = 0; on = false; dead = false;
+      try { head.setPointerCapture(id); } catch (x) {}
+    });
+    head.addEventListener('pointermove', function (e) {
+      if (e.pointerId !== id || dead) return;
+      var ddy = e.clientY - y0, ddx = e.clientX - x0;
+      if (!on) { if (Math.abs(ddy) < 10 && Math.abs(ddx) < 10) return; if (ddy <= 0 || Math.abs(ddx) > ddy) { dead = true; return; } on = true; }
+      dy = Math.max(0, ddy); sheet.style.transition = 'none'; sheet.style.transform = 'translateY(' + dy + 'px)';
+    });
+    function end(e) {
+      if (e.pointerId !== id) return; id = null;
+      try { head.releasePointerCapture(e.pointerId); } catch (x) {}
+      if (!on) return;
+      var kill = function (ev) { ev.stopPropagation(); ev.preventDefault(); }; head.addEventListener('click', kill, true); setTimeout(function () { head.removeEventListener('click', kill, true); }, 400);
+      if (e.type === 'pointerup' && dy > 110) {
+        if (opt.canClose && !opt.canClose()) { back(); if (opt.onDirty) opt.onDirty(); return; }
+        opt.onClose();
+      } else back();
+    }
+    head.addEventListener('pointerup', end); head.addEventListener('pointercancel', end);
+  }
+  window.GT = { sheetDrag: sheetDrag, rowSwipe: rowSwipe, reorder: reorder, dragCheck: dragCheck, photo: photo, slider: slider, bind: bind, num: num, numScan: numScan, firma: firma, pull: pull, swipe: swipe, slideIn: slideIn, lampo: lampo };
 })();

@@ -571,6 +571,7 @@ button.row:active, .row .hit:active { opacity: .65; }
 .gallery button { padding: 0; border: 0; background: none; min-width: 0; }
 .gallery img { width: 100%; aspect-ratio: 1; max-width: 100%; object-fit: cover; border-radius: 6px; display: block; background: var(--card-2); }
 .lightbox { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, .94); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px calc(env(safe-area-inset-bottom, 0px) + 16px); }
+.lightbox.gt-zoom [data-act="ph-boat-del"] { visibility: hidden; } /* con la foto ingrandita non si può togliere la foto dalla scheda per sbaglio */
 .lightbox img { max-width: 100%; max-height: calc(100% - 70px); object-fit: contain; border-radius: 6px; }
 .lightbox .acts { display: flex; gap: 10px; }
 
@@ -4000,8 +4001,14 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
   }
   async function lfRientro(l) {
     var f = Object.assign({}, l.fuori, { rientrato: todayISO() });
-    if (await w(function () { return S.db.collection('lavori').doc(l.id).update({ fuori: f, modificato: new Date().toISOString() }); }))
-      toast('Segnato rientrato. La lavorazione resta da fare finché non la segni fatta.');
+    var ref = S.db.collection('lavori').doc(l.id);
+    if (await w(function () { return ref.update({ fuori: f, modificato: new Date().toISOString() }); }))
+      toastUndo('Segnato rientrato. Resta da fare finché non la segni fatta.', function () { // Annulla: toglie solo «rientrato», e solo se nessuno ha toccato la lavorazione dopo
+        var cur = (S.lavori || []).find(function (x) { return x.id === l.id; });
+        if (!cur || !cur.fuori || cur.fuori.rientrato !== f.rientrato) { toast('Non si può annullare: la lavorazione è cambiata.'); return; }
+        var back = Object.assign({}, cur.fuori); delete back.rientrato;
+        w(function () { return ref.update({ fuori: back, modificato: new Date().toISOString() }); });
+      });
   }
   function lfHome() { // in ritardo o in arrivo oggi
     var t0 = todayISO(), ls = lfList().filter(function (l) { return l.fuori.rientro && l.fuori.rientro <= t0; });
@@ -11143,7 +11150,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     $('#sheet-root').innerHTML = '<div class="sheet-wrap" id="sheet-wrap"><form class="sheet" id="sheet-form" autocomplete="off">' + head +
       '<div class="sheet-body">' + dettaBar(o) + o.body + '<p class="form-err" id="form-err" hidden></p>' + (o.slide && window.GT ? '<div data-gt-slide="' + esc(o.slide) + '"' + (o.slideDanger ? ' data-gt-danger="1"' : '') + ' data-gt-ev="submit"></div>' : '') + del + '</div></form></div>';
     document.body.classList.add('locked');
-    var form = $('#sheet-form');
+    var form = $('#sheet-form'), shSnap = '';
     form.addEventListener('submit', async function (e) {
       e.preventDefault();
       if (!o.onSubmit) return;
@@ -11157,11 +11164,22 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     });
     $('#sheet-wrap').addEventListener('click', function (e) { if (e.target.id === 'sheet-wrap') closeSheet(); });
     boatPickAll(form); bavBind(form);
-    if (window.GT) { GT.bind(form); GT.numScan(form, GT_NUM); }
+    if (window.GT) {
+      GT.bind(form); GT.numScan(form, GT_NUM);
+      var shHead = form.querySelector('.sheet-head');
+      if (shHead && GT.sheetDrag) GT.sheetDrag(shHead, {
+        blocked: function () { return !!SHEET.invio; },
+        canClose: function () { return !(DT.rec && DT.rec.state !== 'inactive') && !SHEET.run && !SHEET.foto.length && sheetSnap(form) === shSnap; }, // niente scritto, niente foto, nessun giro aperto
+        onDirty: function () { toast('C\u2019\u00e8 qualcosa di scritto: tocca Annulla per chiudere.'); },
+        onClose: function () { closeSheet(); }
+      });
+    }
     if (o.onOpen) o.onOpen(form);
     dettaBind(form, o);
     if (o.bozza) bzBind(form, o.bozza);
+    shSnap = sheetSnap(form);
   }
+  function sheetSnap(form) { return Array.prototype.map.call(form.querySelectorAll('input,select,textarea'), function (el) { return el.type === 'checkbox' || el.type === 'radio' ? (el.checked ? 1 : 0) : el.value; }).join('|'); }
   function formErr(msg) { var p = $('#form-err'); p.textContent = msg; p.hidden = false; }
   function val(form, id) { var el = form.querySelector('#' + id); return el ? String(el.value).trim() : ''; }
   function field(label, input, hint) { return '<div class="field">' + label + input + (hint ? '<span class="hint">' + esc(hint) + '</span>' : '') + '</div>'; }
@@ -13411,7 +13429,15 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
   async function markLavDone(l) {
     var r = S.db.collection('lavori').doc(l.id);
     var u = { stato: 'fatto', modificato: new Date().toISOString() }; if (!l.data) u.data = todayISO(); // senza data prende il giorno in cui è fatta
-    if (await w(function () { return r.update(u); })) { await syncProg(Object.assign({}, l, u)); toast('Lavorazione segnata come fatta'); }
+    if (await w(function () { return r.update(u); })) {
+      await syncProg(Object.assign({}, l, u));
+      toastUndo('Lavorazione segnata come fatta', function () { // Annulla: solo se nessuno l'ha toccata dopo di noi
+        var cur = S.lavori.find(function (x) { return x.id === l.id; });
+        if (!cur || cur.stato !== 'fatto' || cur.modificato !== u.modificato) { toast('Non si può annullare: la lavorazione è cambiata.'); return; }
+        var back = { stato: l.stato || 'da fare', modificato: new Date().toISOString() }; if (u.data) back.data = l.data || null;
+        w(function () { return r.update(back); }).then(function (ok) { if (ok) syncProg(Object.assign({}, l, back)); });
+      });
+    }
   }
   async function deleteExamples() {
     var refs = [];
