@@ -11105,7 +11105,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       onLeft: function () { gtSwipe(1); }, onRight: function () { gtSwipe(-1); }
     });
     // scorri la riga a destra: Fatto (apre la stessa conferma col cerchio) — solo dove la pagina non scorre di lato
-    var GT_FATTO = 'button.chk[data-act="done-scad"],button.chk[data-act="done-lav"],button.chk[data-act="lf-rientro"]';
+    var GT_FATTO = 'button.chk[data-act="done-scad"],button.chk[data-act="done-lav"]'; // solo dove Fatto apre la conferma col cerchio (Rientrato scrive subito: resta il pulsante)
     GT.rowSwipe({ sel: '.row', ok: function (r) { return !!r.querySelector(GT_FATTO) && V.tab !== 'programma' && V.tab !== 'calendario' && V.tab !== 'scheda' && !document.body.classList.contains('locked') && !document.getElementById('lightbox'); }, onRight: function (r) { var b = r.querySelector(GT_FATTO); if (b) b.click(); } });
     // riordina trascinando la maniglia: categorie, voci della lista di controllo, ricambi dei modelli
     GT.reorder({ handle: '.cat-row > .gt-h', row: '.cat-row', onMove: function (from, to) {
