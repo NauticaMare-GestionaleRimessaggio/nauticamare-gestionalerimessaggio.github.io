@@ -219,6 +219,7 @@ button.row:active, .row .hit:active { opacity: .65; }
 .pill.late { --pi: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 2.5 20h19z'/%3E%3Cpath d='M12 10v4.5M12 17.6v.1'/%3E%3C/svg%3E"); }
 .pill.soon { --pi: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5.5l3.5 2'/%3E%3C/svg%3E"); }
 .pill.ok { --pi: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 12.5 10 18 20 6.5'/%3E%3C/svg%3E"); }
+.tipo-i { display: inline-block; width: 17px; height: 17px; vertical-align: -2px; margin-left: 7px; color: var(--muted); } .tipo-i svg { width: 17px; height: 17px; display: block; }
 .cat-i { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; color: var(--muted); } .cat-i svg { width: 14px; height: 14px; display: block; }
 .pill-tap { cursor: pointer; padding: 4px 6px 4px 10px; box-shadow: inset 0 0 0 1px rgba(147, 168, 194, .35); } .pill-tap svg { width: 13px; height: 13px; margin: 0 0 0 2px; } .pill-tap:active { background: var(--line); }
 /* scheletro di caricamento */
@@ -1114,6 +1115,9 @@ html[data-tema="sole"] .dv-p.msv { color: #00695A; } html[data-tema="sole"] .dv-
     'Impianti di bordo': '<path d="M12 3.5s6 6.2 6 10.5a6 6 0 0 1-12 0C6 9.7 12 3.5 12 3.5z"/>', 'Carena e antivegetativa': '<path d="M3 9c2.2 0 2.2-1.5 4.5-1.5S9.8 9 12 9s2.2-1.5 4.5-1.5S18.8 9 21 9"/><path d="M3 15c2.2 0 2.2-1.5 4.5-1.5S9.8 15 12 15s2.2-1.5 4.5-1.5S18.8 15 21 15"/>',
     'Carrozzeria e lucidatura': '<path d="M10 3.5l1.8 4.7 4.7 1.8-4.7 1.8L10 16.5l-1.8-4.7L3.5 10l4.7-1.8z"/><path d="M18.5 15v5M16 17.5h5"/>', 'Coperta e attrezzatura': '<circle cx="12" cy="5.5" r="2"/><path d="M12 7.5V20M7.5 11h9M5 14c0 3.5 3 6 7 6s7-2.5 7-6"/>',
     'Varo e alaggio': '<path d="M12 3.5v9M8.5 9 12 12.5 15.5 9"/><path d="M3 17c2.2 0 2.2-1.5 4.5-1.5S9.8 17 12 17s2.2-1.5 4.5-1.5S18.8 17 21 17"/>' };
+  /* sagoma piccola del tipo di barca, accanto al nome (il tondo «dove sta» resta com'è) */
+  var TIPO_ICO = { vela: '<path d="M12 3v13M12 4c4 3 6 7 6 11h-6M12 7c-3 2-5 5-5 8h5"/><path d="M4 18h16l-2 3H6z"/>', gommone: '<path d="M3 14h18c0 3-2 5-4 5H7c-2 0-4-2-4-5z"/><path d="M7 14l1-4h8l1 4"/>', motore: '<path d="M3 15h18l-2.5 4H6z"/><path d="M6 15l2-5h6l3 5M10 10V7h3"/>' };
+  function tipoIco(b) { var t = b && b.tipo ? String(b.tipo) : ''; if (!t) return ''; var k = t === 'Vela' ? 'vela' : t === 'Gommone' ? 'gommone' : 'motore'; return '<span class="tipo-i" title="' + esc(t) + '">' + svg(TIPO_ICO[k], 2) + '</span>'; }
   function catIco(c) { var p = CAT_ICO[c]; return p ? '<span class="cat-i">' + svg(p, 2) + '</span>' : ''; }
   var I = {
     home: svg('<path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h4.5v-5.5h4V20h4.5V9.5"/>'),
@@ -1634,7 +1638,7 @@ html[data-tema="sole"] .dv-p.msv { color: #00695A; } html[data-tema="sole"] .dv-
     var sub1 = (b.modello || sub1r) ? '<span class="sub-m">' + esc(b.modello || '') + '</span>' + (sub1r ? '<span class="sub-r">' + (b.modello ? '\u00a0· ' : '') + sub1r + '</span>' : '') : '';
     var sub2 = [b.proprietario, b.stato].filter(Boolean).map(esc).join(' · ');
     return '<button type="button" class="row" data-act="open-boat" data-id="' + esc(b.id) + '">' + doveIco(dk) +
-      '<span class="main"><span class="title" style="font-size:1.08rem">' + esc(b.nome || 'Senza nome') + '</span>' +
+      '<span class="main"><span class="title" style="font-size:1.08rem">' + esc(b.nome || 'Senza nome') + tipoIco(b) + '</span>' +
       (sub1 ? '<span class="sub sub-1">' + sub1 + '</span>' : '') + (sub2 ? '<span class="sub">' + sub2 + '</span>' : '') +
       (miss.length ? '<span class="sub t-soon">Manca: ' + esc(miss.join(', ')) + '</span>' : '') + '</span>' +
       '<span class="dv-col">' + dovePill(b) + pill + '</span></button>';
@@ -10568,7 +10572,7 @@ html[data-tema="sole"] .dv-p.msv { color: #00695A; } html[data-tema="sole"] .dv-
   function sideMenu(cur) {
     if (S.status !== 'ready') return '';
     var rows = altroRows(), by = {}, used = {}, ed = V.sideEdit && lyCan();
-    [['scheda', I.clip, '', 'Scheda lavoro'], ['lavori', I.wrench, '', 'Lavorazioni'], ['calendario', I.cal, '', 'Calendario'], ['barche', I.boat, '', 'Barche']].forEach(function (r) { by[r[0]] = r; });
+    [['scheda', I.sched, '', 'Scheda lavoro'], ['lavori', I.wrench, '', 'Lavorazioni'], ['calendario', I.cal, '', 'Calendario'], ['barche', I.boat, '', 'Barche']].forEach(function (r) { by[r[0]] = r; });
     rows.forEach(function (r) { by[r[0]] = r; });
     function item(r) {
       used[r[0]] = 1;
