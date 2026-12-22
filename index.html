@@ -11117,10 +11117,14 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     // spunta trascinando nella lista di controllo: dal quadratino o con pressione lunga
     GT.dragCheck({ row: '#run-box .ck', box: 'input[data-ck]', get: function (r) { return r.classList.contains('done'); },
       onRange: function (a, b, val) {
-        if (!SHEET.run || !S.canWrite) return; var prev = SHEET.run.voci.map(function (v) { return !!v.ok; }), n = 0;
-        for (var k = a; k <= b; k++) { if (SHEET.run.voci[k] && !!SHEET.run.voci[k].ok !== val) { SHEET.run.voci[k].ok = val; n++; } }
+        if (!SHEET.run || !S.canWrite) return; var touched = [], n = 0; // ricordo solo le voci che cambio: Annulla ripristina solo quelle
+        for (var k = a; k <= b; k++) { var vk = SHEET.run.voci[k]; if (vk && !!vk.ok !== val) { touched.push({ i: k, t: vk.t, was: !!vk.ok }); vk.ok = val; n++; } }
         if (!n) return; saveRun(); renderRun();
-        toastUndo(n + (n === 1 ? ' voce ' : ' voci ') + (val ? 'spuntate' : 'tolte dalle fatte'), function () { if (!SHEET.run) return; SHEET.run.voci.forEach(function (v, k) { v.ok = prev[k]; }); saveRun(); renderRun(); });
+        toastUndo(n + (n === 1 ? ' voce ' : ' voci ') + (val ? 'spuntate' : 'tolte dalle fatte'), function () {
+          if (!SHEET.run) return;
+          touched.forEach(function (o) { var v = SHEET.run.voci[o.i] && SHEET.run.voci[o.i].t === o.t ? SHEET.run.voci[o.i] : SHEET.run.voci.find(function (x) { return x.t === o.t; }); if (v) v.ok = o.was; });
+          saveRun(); renderRun();
+        });
       } });
   }
   function openSheet(o) {
@@ -13570,7 +13574,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       case 'close-lb': closeLightbox(); break;
       case 'ph-boat-del':
         x = boatById(t.getAttribute('data-boat')); closeLightbox(); if (!x) break;
-        (function (b, pid) { var r = S.db.collection('barche').doc(b.id); w(function () { return r.update({ foto: (b.foto || []).filter(function (f) { return f !== pid; }) }); }).then(function (ok) { if (ok) toast('Foto tolta dalla scheda'); }); })(x, id);
+        (function (b, pid) { var r = S.db.collection('barche').doc(b.id); w(function () { return r.update({ foto: (b.foto || []).filter(function (f) { return f !== pid; }) }); }).then(function (ok) { if (ok) toastUndo('Foto tolta dalla scheda', function () { var cur = boatById(b.id) || b, lst = (cur.foto || []).slice(); if (lst.indexOf(pid) < 0) lst.push(pid); w(function () { return r.update({ foto: lst }); }); }); }); })(x, id);
         break;
       case 'new-vari': variSheet(null, t.getAttribute('data-boat') || V.boatId, t.getAttribute('data-date')); break;
       case 'edit-vari': x = S.vari.find(function (v) { return v.id === id; }); if (x && S.canWrite) variSheet(x); break;
