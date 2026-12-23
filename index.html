@@ -7818,6 +7818,11 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
   var ASS_TIPI = [['ferie', 'Ferie'], ['permesso', 'Permesso a ore'], ['malattia', 'Malattia']];
   function assTipo(k) { var x = ASS_TIPI.find(function (t) { return t[0] === k; }); return x ? x[1] : 'Assenza'; }
   function assAdmin() { return !!S.isOwner; }
+  // chi non è amministratore riceve solo le sue assenze; quelle dei colleghi arrivano da «assenti» (chi e quando, senza motivo né note)
+  function assUnisci() {
+    var m = S._assM || [], ids = {}; m.forEach(function (a) { ids[a.id] = 1; });
+    S.assenze = m.concat((S._assA || []).filter(function (a) { return !ids[a.id]; }));
+  }
   function assCanSee(a) { return assAdmin() || a.utente === S.myId; }
   function assDays(a) { return a.tipo === 'permesso' ? [a.giorno] : (function () { var out = [], d = a.dal; if (!d) return out; var end = a.al || a.dal; var n = 0; while (d <= end && n < 400) { out.push(d); d = addDays(d, 1); n++; } return out; })(); }
   function assOn(day) { return (S.assenze || []).filter(function (a) { return a.stato === 'approvata' && assDays(a).indexOf(day) >= 0; }); }
@@ -14182,7 +14187,8 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     sub('giri', function (x) { S.giri = x; });
     sub('cronometri', function (x) { S.crono = toMap(x); });
     sub('ditte', function (x) { S.ditte = x; });
-    sub('assenze', function (x) { S.assenze = x; });
+    sub('assenze', function (x) { S._assM = x; assUnisci(); });
+    sub('assenti', function (x) { S._assA = x; assUnisci(); });
     sub('notifiche', function (x) { S.notif = toMap(x); });
     sub('pin', function () { });
     CLD().use('assets').then(function (a) { S.assets = a || null; if (a) render(); }, function () { });

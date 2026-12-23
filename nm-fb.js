@@ -6,7 +6,7 @@
   'use strict';
   var CFG = window.NM_FIREBASE_CONFIG || null;
   var COLLS = ['barche', 'lavori', 'scadenze', 'dipendenti', 'conferme', 'impostazioni', 'magazzino', 'movimenti', 'vari', 'modelli',
-    'checkBarca', 'checklist', 'opModelli', 'operazioni', 'mezzi', 'attrezzatura', 'deposito', 'programma', 'cariche', 'posti', 'richieste', 'rifiuti', 'ritiri', 'scadCantiere', 'preventivi', 'assenze', 'kit', 'inventari', 'giri', 'cronometri', 'ditte', 'pin', 'controlliMezzi', 'richiesteCliente', 'verbali', 'componenti', 'barattoli'];
+    'checkBarca', 'checklist', 'opModelli', 'operazioni', 'mezzi', 'attrezzatura', 'deposito', 'programma', 'cariche', 'posti', 'richieste', 'rifiuti', 'ritiri', 'scadCantiere', 'preventivi', 'assenze', 'assenti', 'kit', 'inventari', 'giri', 'cronometri', 'ditte', 'pin', 'controlliMezzi', 'richiesteCliente', 'verbali', 'componenti', 'barattoli'];
   var RUOLI = { base: 'Dipendente', editor: 'Dipendente', admin: 'Amministratore', cliente: 'Cliente' }; // «editor» era «Può cancellare»: ora vale come Dipendente
   var FULL_EVERY = 7 * 864e5;            // una rilettura completa a settimana per sicurezza
   var GIF0 = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
@@ -226,6 +226,8 @@
     var q = fs.collection(L.name);
     // PIN del tablet: chi non è amministratore né tablet legge solo il suo (vedi firestore.rules), sempre per intero
     if (L.name === 'pin' && !(ME && (ME.ruolo === 'admin' || ME.tablet))) { fullDue = true; q = q.where('utente', '==', ME ? ME.uid : '-'); }
+    // ferie, permessi e malattia: chi non è amministratore legge solo le sue; chi è assente lo vede in «assenti» (assentiSync)
+    else if (L.name === 'assenze' && !(ME && ME.ruolo === 'admin')) { fullDue = true; q = q.where('utente', '==', ME ? ME.uid : '-'); }
     else if (!fullDue) q = q.where('_ts', '>=', TS.fromMillis(L.ts - 5000));
     var first = true;
     L.unsub = q.onSnapshot(function (snap) {
@@ -242,7 +244,7 @@
           if (x._del) delete L.map[id]; else L.map[id] = strip(x);
         });
       }
-      first = false; markReady(L); save(L); emit(L);
+      first = false; if (!(snap.metadata && snap.metadata.fromCache)) L.srv = true; markReady(L); save(L); emit(L);
     }, function (err) {
       var e = errOf(err);
       L.subs.forEach(function (s) { if (s.err) try { s.err(e); } catch (x) { } });
@@ -310,9 +312,39 @@
     }
     p.then(function () { if (L.pend) delete L.pend[id]; }, function () { if (L.pend) delete L.pend[id]; });
     pendAdd(p);
+    if (name === 'assenze') assentiSync(id, kind === 'delete' ? null : L.map[id]);
     attScrittura(name, kind === 'delete' ? 'cancella' : prev0 ? 'modifica' : 'aggiunge', data || prev0);
     emit(L); save(L);
     return settle(p, L);
+  }
+  /* ---------- chi è assente: assenti/{id della richiesta} ----------
+     Le ferie, i permessi e la malattia (con motivo e note) li legge solo la persona e gli amministratori (firestore.rules).
+     Per programma, calendario e «Assenti oggi» tutti vedono invece una copia ridotta delle assenze approvate:
+     chi, quali giorni e, per i permessi, le ore. Senza motivo e senza note. La aggiorna chi scrive l'assenza;
+     l'amministratore, quando apre l'app, rimette a posto le copie che mancano o avanzano. */
+  function assentiDi(a) {
+    var pm = a.tipo === 'permesso';
+    return { utente: String(a.utente || ''), tipo: pm ? 'permesso' : 'assenza', dal: String(a.dal || a.giorno || ''), al: String(a.al || a.dal || a.giorno || ''), giorno: pm ? String(a.giorno || '') : '', dalle: pm ? String(a.dalle || '') : '', alle: pm ? String(a.alle || '') : '', stato: 'approvata' };
+  }
+  function assentiSync(id, a) {
+    if (!ME || !id) return;
+    var L = live('assenti'), p = a && a.stato === 'approvata' && a.utente ? assentiDi(a) : null, cur = L.map[id], r = fs.collection('assenti').doc(id), ts = FV.serverTimestamp(), w;
+    if (p) { if (cur && JSON.stringify(cur) === JSON.stringify(p)) return; w = r.set(Object.assign({ _ts: ts }, p)); L.map[id] = p; }
+    else { if (!cur) return; w = r.set({ _del: true, _ts: ts }); delete L.map[id]; }
+    L.pend = L.pend || {}; L.pend[id] = p ? 'set' : 'del';
+    w.then(function () { delete L.pend[id]; }, function () { delete L.pend[id]; L.full = 0; listen(L); });
+    pendAdd(w); emit(L); save(L);
+  }
+  // l'amministratore rimette a posto le copie (anche quelle delle assenze scritte prima che ci fossero)
+  function assentiAllinea() {
+    if (!ME || ME.ruolo !== 'admin' || CLIENTE) return;
+    var A = live('assenze'), B = live('assenti'), n = 0;
+    // solo con i dati freschi del server (non quelli salvati sul dispositivo), se no si rimetterebbero assenze già tolte
+    (function prova() {
+      if (!(A.srv && B.srv)) { if (++n < 40) setTimeout(prova, 3000); return; }
+      Object.keys(A.map).forEach(function (id) { assentiSync(id, A.map[id]); });
+      Object.keys(B.map).forEach(function (id) { if (!A.map[id]) assentiSync(id, null); });
+    })();
   }
   // chi può cancellare: l'amministratore tutto; gli altri ciò che hanno aggiunto loro, le proprie mansioni della
   // scheda, le proprie giornate confermate, le proprie richieste di ferie non ancora decise, e i posti al porto.
@@ -589,6 +621,7 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
   function afterStart() {
+    setTimeout(assentiAllinea, 6000);
     UT_UNSUB = fs.collection('utenti').onSnapshot(function (s) {
       var m = {}; s.docs.forEach(function (d) { m[d.id] = d.data(); }); UT = m; if ($('#nmpan')) renderPanel(); schedulePortale();
     }, function () { });
