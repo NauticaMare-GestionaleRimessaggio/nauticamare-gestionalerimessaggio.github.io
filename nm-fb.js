@@ -213,6 +213,10 @@
     if (LIVE[name]) return LIVE[name];
     var L = LIVE[name] = { name: name, map: {}, ts: 0, full: 0, ready: false, subs: [], waiters: [] };
     L.start = READY.then(function () { return IDB.get('colls', name); }).then(function (saved) {
+      // ferie e malattia: chi non è amministratore tiene sul dispositivo solo le sue (prima si salvavano anche quelle dei colleghi)
+      if (saved && saved.docs && name === 'assenze' && !(ME && ME.ruolo === 'admin')) {
+        Object.keys(saved.docs).forEach(function (k) { var d = saved.docs[k]; if (!d || d.utente !== (ME && ME.uid)) delete saved.docs[k]; });
+      }
       if (saved && saved.docs) { L.map = saved.docs; L.ts = saved.ts || 0; L.full = saved.full || 0; markReady(L); emit(L); }
       listen(L);
     });
@@ -342,8 +346,10 @@
     // solo con i dati freschi del server (non quelli salvati sul dispositivo), se no si rimetterebbero assenze già tolte
     (function prova() {
       if (!(A.srv && B.srv)) { if (++n < 40) setTimeout(prova, 3000); return; }
-      Object.keys(A.map).forEach(function (id) { assentiSync(id, A.map[id]); });
-      Object.keys(B.map).forEach(function (id) { if (!A.map[id]) assentiSync(id, null); });
+      var agg = 0, tol = 0;
+      Object.keys(A.map).forEach(function (id) { var b = B.map[id]; assentiSync(id, A.map[id]); if (B.map[id] && !b) agg++; else if (!B.map[id] && b) tol++; });
+      Object.keys(B.map).forEach(function (id) { if (!A.map[id]) { assentiSync(id, null); tol++; } });
+      if (agg || tol) toast('Assenze: messe a posto le copie per chi è assente (' + agg + ' aggiunte, ' + tol + ' tolte)');
     })();
   }
   // chi può cancellare: l'amministratore tutto; gli altri ciò che hanno aggiunto loro, le proprie mansioni della
@@ -1468,7 +1474,7 @@
      quando la riapre vede chi è entrato mentre non c'era. Si tiene 60 giorni. */
   var ATT = { entrato: false, vista: '', last: {}, uns: null, voci: {} }, ATT_DAYS = 60;
   function attIo() { var a = window.NM_AVVISI_A; return !!(ME && ME.ruolo === 'admin' && a && String(ME.email || '').toLowerCase() === String(a).trim().toLowerCase()); }
-  function attDisp() { return /iPhone|iPad|Android|Mobi/i.test(navigator.userAgent) ? 'telefono' : 'computer'; }
+  function attDisp() { return (/iPhone|iPad|Android|Mobi/i.test(navigator.userAgent) ? 'telefono' : 'computer') + ' · ver. 23/12'; } // la versione serve a vedere chi ha già l'app aggiornata
   function attScrivi(cosa) {
     if (!ME || !ME.uid || attIo()) return;
     var k = cosa, t = Date.now();
