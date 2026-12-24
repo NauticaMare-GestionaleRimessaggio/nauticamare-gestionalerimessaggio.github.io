@@ -11971,7 +11971,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       r('Barca', [b.nome, b.modello, b.immatricolazione].filter(Boolean).join(' · ')) + r('Proprietario', [b.proprietario, b.telefono].filter(Boolean).join(' · ')) + r('Ore', vbOreTxt(v)) + r('Carburante', vbCarbTxt(v)) + r('Chiavi consegnate', vbChiaviTxt(v)) +
       r('A bordo', (v.bordo || []).concat(v.bordoAltro ? [v.bordoAltro] : []).join(', ') || '—') + r(v.tipo === 'uscita' ? 'Danni o differenze' : 'Danni già presenti', v.danni || 'nessuno') + r('Note', v.note) + '</table>' +
       (v.firma ? '<p style="margin:0 0 1mm">Firma del cliente</p><img src="' + esc(v.firma) + '" alt="Firma del cliente" style="height:28mm;width:auto;border-bottom:1px solid #000;margin-bottom:5mm;break-inside:avoid">' : '') +
-      (ids.length ? '<div class="fg">' + ids.map(function (id) { var s = blobSrc(id); return vuota.test(s) ? '' : '<img src="' + s + '" alt="">'; }).join('') + '</div>' : '') +
+      (ids.length ? '<div class="fg">' + ids.map(function (id) { var s = blobSrc(id); return vuota.test(s) || !/^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+\/=]+$/.test(s) ? '' : '<img src="' + esc(s) + '" alt="">'; }).join('') + '</div>' : '') +
       '<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>');
     win.document.close();
   }
