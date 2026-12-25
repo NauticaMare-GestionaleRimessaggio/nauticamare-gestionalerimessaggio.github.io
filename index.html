@@ -719,6 +719,7 @@ a.btn { text-decoration: none; }
 .dup-ask .acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .danger-zone { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 6px; display: flex; flex-direction: column; gap: 10px; }
 .danger-zone p { margin: 0; font-size: .92rem; }
+.danger-zone .btn[hidden] { display: none; } /* senza questa riga .btn{display:inline-flex} batte «hidden» e «Elimina» restava visibile */
 .danger-zone .acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .menu { display: flex; flex-direction: column; }
 .menu button { display: flex; align-items: center; gap: 14px; border: 0; background: none; color: var(--ink); text-align: left; padding: 12px 4px; font-size: 1rem; font-weight: 500; }
@@ -14055,7 +14056,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       case 'ore': var b2 = boatById(id); if (b2) oreSheet(b2); break;
       case 'copy': copyText(t.getAttribute('data-text'), t); break;
       case 'close-sheet': closeSheet(); break;
-      case 'ask-del': t.hidden = true; $('#del-confirm').hidden = false; break;
+      case 'ask-del': t.hidden = true; $('#del-confirm').hidden = false; try { $('#del-confirm').scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { } break;
       case 'cancel-del': $('#del-confirm').hidden = true; $('#ask-del').hidden = false; break;
       case 'do-del': if (SHEET.onDelete) { t.disabled = true; SHEET.onDelete(); } break;
       case 'ex-ask': V.exConfirm = true; render(); break;
