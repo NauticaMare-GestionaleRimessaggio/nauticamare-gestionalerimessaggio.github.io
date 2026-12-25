@@ -719,6 +719,7 @@ a.btn { text-decoration: none; }
 .dup-ask .acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .danger-zone { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 6px; display: flex; flex-direction: column; gap: 10px; }
 .danger-zone p { margin: 0; font-size: .92rem; }
+.danger-zone .btn[hidden] { display: none; } /* senza questa riga .btn{display:inline-flex} batte «hidden» e «Elimina» restava visibile */
 .danger-zone .acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .menu { display: flex; flex-direction: column; }
 .menu button { display: flex; align-items: center; gap: 14px; border: 0; background: none; color: var(--ink); text-align: left; padding: 12px 4px; font-size: 1rem; font-weight: 500; }
@@ -793,6 +794,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
   .fab { display: grid; place-items: center; position: fixed; right: 16px; bottom: calc(98px + env(safe-area-inset-bottom, 0px)); width: 56px; height: 56px; border: 0; border-radius: 50%; background: var(--accent); color: var(--accent-ink); box-shadow: 0 8px 22px rgba(0, 0, 0, .45); z-index: 5; touch-action: manipulation; }
   .fab { transition: transform .2s ease, opacity .2s ease; } .fab.fab-off { transform: translateY(90px); opacity: 0; pointer-events: none; }
   body.has-fab .toast { max-width: calc(100% - 100px); margin-right: 80px; }
+  body.has-fab .row > .chk, body.has-fab .row > .acts:has(.chk) { margin-right: 58px; } /* «Fatto» a destra non finisce sotto il «+»: il tocco andava al «+» */
   .fab svg { width: 28px; height: 28px; } .fab:active { transform: scale(.94); }
   body.locked .fab { display: none; } body.has-fab .app { padding-bottom: calc(168px + env(safe-area-inset-bottom, 0px)); }
 }
@@ -14055,7 +14057,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       case 'ore': var b2 = boatById(id); if (b2) oreSheet(b2); break;
       case 'copy': copyText(t.getAttribute('data-text'), t); break;
       case 'close-sheet': closeSheet(); break;
-      case 'ask-del': t.hidden = true; $('#del-confirm').hidden = false; break;
+      case 'ask-del': t.hidden = true; $('#del-confirm').hidden = false; try { $('#del-confirm').scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { } break;
       case 'cancel-del': $('#del-confirm').hidden = true; $('#ask-del').hidden = false; break;
       case 'do-del': if (SHEET.onDelete) { t.disabled = true; SHEET.onDelete(); } break;
       case 'ex-ask': V.exConfirm = true; render(); break;
