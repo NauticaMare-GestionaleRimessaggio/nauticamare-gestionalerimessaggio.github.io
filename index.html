@@ -1555,7 +1555,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     if (l.altreBarche && l.altreBarche.length) sub.push('Barche coinvolte: ' + esc(l.altreBarche.map(function (id) { var bb = boatById(id); return bb ? bb.nome : ''; }).filter(Boolean).join(', ')));
     if (num(l.oreMotore) != null) sub.push(esc(fmtOre(l.oreMotore)) + ' motore');
     if (l.ricambi && l.ricambi.length) sub.push('Ricambi: ' + esc(fmtRic(l.ricambi)));
-    if (l.foto && l.foto.length) sub.push(l.foto.length + ' foto');
+    if (l.foto && l.foto.length) sub.push(esc(l.foto.length) + ' foto');
     if (!isEntry && l.fuori && l.fuori.ditta) sub.push((lfAperto(l) ? 'Fuori: ' : 'Ditta: ') + esc(l.fuori.ditta) + (l.fuori.rientrato && l.stato !== 'fatto' ? ' (rientrato)' : ''));
     var lfS = lfAperto(l) ? lfWhen(l) : null, att = !isEntry && attOf(l);
     if (att) { pc = 'soon'; lfS = { lv: attGiorni(att) >= 7 ? 'soon' : 'muted', t: attTxt(att) }; }
@@ -1847,7 +1847,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     attHome(push); arrHome(push); cdHome(push);
     var pend = myPendingDays();
     if (pend.length) push('conferme', featCard('soon', I.check, pend.length === 1 ? 'Conferma la tua giornata' : 'Hai ' + pend.length + ' giornate da confermare',
-      cap(fmtDayLong(pend[0])) + (pend.length > 1 ? ' e altre' : ''), '', '<button type="button" class="btn" data-act="go-scheda" data-d="' + pend[0] + '">Vai alla scheda lavoro</button>'));
+      cap(fmtDayLong(pend[0])) + (pend.length > 1 ? ' e altre' : ''), '', '<button type="button" class="btn" data-act="go-scheda" data-d="' + esc(pend[0]) + '">Vai alla scheda lavoro</button>'));
     variOpen().filter(function (v) { return v.data <= t1; }).slice(0, 4).forEach(function (v) {
       var b = boatById(v.barcaId), lv = v.data < t0 ? 'late' : 'vio';
       push('vari', featCard(lv, I.updown, (TIPI_V[v.tipo] || 'Movimento') + ' · ' + (b ? b.nome : 'Barca eliminata'), b ? [b.modello, b.posto].filter(Boolean).join(' · ') : '',
@@ -3395,7 +3395,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
       return '<div class="feat-status t-soon">' + esc(nameOf(x.l.utente) + ', ' + schGiorno(x.l.data) + ': «' + tt + '» · ' + x.why) + '</div>';
     }).join('') + (c.length > 5 ? '<div class="feat-status">e altri ' + (c.length - 5) + '</div>' : '');
     return featCard('soon', I.cal, c.length === 1 ? 'Un permesso da controllare' : c.length + ' permessi da controllare', 'Permessi scritti nelle schede lavoro', righe,
-      '<button type="button" class="btn" data-act="go-scheda" data-d="' + c[0].l.data + '">Vai alla scheda</button><button type="button" class="btn sec" data-act="perm-visti">Visti</button>');
+      '<button type="button" class="btn" data-act="go-scheda" data-d="' + esc(c[0].l.data) + '">Vai alla scheda</button><button type="button" class="btn sec" data-act="perm-visti">Visti</button>');
   }
   async function permVisti() {
     var c = permDaControllare(); if (!c.length) return;
@@ -3451,7 +3451,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     if (!adm || (c.every(function (x) { return x.u === S.myId; }))) {
       var righe = c.slice(0, 5).map(function (x) { return '<div class="feat-status t-late">' + esc(cap(schGiorno(x.d)) + ': ' + fmtH(x.ore) + ' su ' + fmtNum(x.min, 2)) + '</div>'; }).join('') + (c.length > 5 ? '<div class="feat-status">e altri ' + (c.length - 5) + ' giorni</div>' : '');
       return featCard('late', I.alarm, c.length === 1 ? 'Completa la tua scheda lavoro' : 'Hai ' + c.length + ' schede lavoro da completare', 'Ci vogliono almeno ' + SCH_MIN + ' ore al giorno', righe,
-        '<button type="button" class="btn" data-act="go-scheda" data-d="' + c[0].d + '">Vai alla scheda lavoro</button>');
+        '<button type="button" class="btn" data-act="go-scheda" data-d="' + esc(c[0].d) + '">Vai alla scheda lavoro</button>');
     }
     var per = {}, ord = []; c.forEach(function (x) { if (!per[x.u]) { per[x.u] = []; ord.push(x.u); } per[x.u].push(x); });
     ord.sort(byPerson);
@@ -8795,7 +8795,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
     var sub = [x.nome ? x.tipo : '', [x.marca, x.modello].filter(Boolean).join(' '), x.misure, [x.colore, x.tessuto].filter(Boolean).join(', ')].filter(Boolean);
     var st = x.stato === 'buono' ? '<span class="pill ok">Buono</span>' : x.stato === 'sistemare' ? '<span class="pill soon">Da sistemare</span>' : x.stato === 'sostituire' ? '<span class="pill late">Da sostituire</span>' : '';
     return '<button type="button" class="row" data-act="edit-attr" data-id="' + esc(x.id) + '"><span class="main"><span class="title">' + esc(attrLabel(x)) + '</span>' + (sub.length ? '<span class="sub">' + esc(sub.join(' · ')) + '</span>' : '') + '</span>' +
-      '<span class="side">' + st + ((x.foto || []).length ? '<span class="cap">' + x.foto.length + ' foto</span>' : '') + '</span></button>';
+      '<span class="side">' + st + ((x.foto || []).length ? '<span class="cap">' + esc(x.foto.length) + ' foto</span>' : '') + '</span></button>';
   }
   /* ---------- Roba del cliente in deposito: tender, fuoribordo, cuscini, tendalini… Cosa, dove è riposta, foto.
      Alla riconsegna si spunta ciò che torna al cliente. Il cliente la vede nel portale (cosa, quanti, foto: non dove né le note). ---------- */
@@ -8807,7 +8807,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
   function compRow(x) {
     var g = x.garanzia && x.garanzia >= todayISO(), sub = [x.matricola ? 'Matr. ' + x.matricola : '', x.anno ? 'anno ' + x.anno : '', x.montatoDa ? 'montato da ' + x.montatoDa + (x.montatoIl ? ' il ' + fmtDate(x.montatoIl) : '') : ''].filter(Boolean);
     return '<button type="button" class="row" data-act="edit-comp" data-id="' + esc(x.id) + '"><span class="main"><span class="title">' + esc([x.tipo, x.modello].filter(Boolean).join(' · ') || 'Componente') + '</span>' + (sub.length ? '<span class="sub">' + esc(sub.join(' · ')) + '</span>' : '') + '</span>' +
-      '<span class="side">' + (g ? '<span class="pill ok">Garanzia fino al ' + esc(fmtDate(x.garanzia)) + '</span>' : '') + ((x.foto || []).length ? '<span class="cap">' + x.foto.length + ' foto</span>' : '') + '</span></button>';
+      '<span class="side">' + (g ? '<span class="pill ok">Garanzia fino al ' + esc(fmtDate(x.garanzia)) + '</span>' : '') + ((x.foto || []).length ? '<span class="cap">' + esc(x.foto.length) + ' foto</span>' : '') + '</span></button>';
   }
   function compSheet(x, boatId) {
     var isNew = !x; x = x || { barcaId: boatId || '' };
@@ -8848,7 +8848,7 @@ body { margin: 0; background: radial-gradient(110% 55% at 50% 0%, #14305C 0%, #0
   function depoRow(x) {
     var rest = x.stato === 'restituito', sub = [rest ? 'Restituita il ' + fmtDate(x.restituito) : x.dove ? 'Dove: ' + x.dove : 'Dove: non segnato', x.note].filter(Boolean);
     return '<button type="button" class="row" data-act="edit-depo" data-id="' + esc(x.id) + '"' + (rest ? ' style="opacity:.65"' : '') + '><span class="main"><span class="title">' + esc(x.cosa || 'Senza nome') + (num(x.quanti) > 1 ? ' ×' + fmtNum(x.quanti) : '') + '</span><span class="sub">' + esc(sub.join(' · ')) + '</span></span>' +
-      '<span class="side">' + (rest ? '<span class="pill">Restituita</span>' : '<span class="pill teal">In deposito</span>') + ((x.foto || []).length ? '<span class="cap">' + x.foto.length + ' foto</span>' : '') + '</span></button>';
+      '<span class="side">' + (rest ? '<span class="pill">Restituita</span>' : '<span class="pill teal">In deposito</span>') + ((x.foto || []).length ? '<span class="cap">' + esc(x.foto.length) + ' foto</span>' : '') + '</span></button>';
   }
   function depoSheet(x, boatId) {
     var isNew = !x; x = x || { barcaId: boatId || '', stato: 'deposito' };
