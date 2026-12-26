@@ -113,12 +113,15 @@ service cloud.firestore {
       }
       function autoreOk(d) { return d.get('creatoDa', request.auth.uid) == request.auth.uid || (tablet() && d.get('via', '') == request.auth.uid); }
       function autoreUguale() { return cancellato(resource.data) || nuovo().get('creatoDa', '') == resource.data.get('creatoDa', ''); }
+      // impostazioni riservate agli amministratori (nell'app le cambia solo l'amministratore): chiave AI, strumenti, regole notifiche, ore controllate, ex utenti.
+      // Le altre impostazioni le scrivono anche i dipendenti (layout personale, contatori d'uso, ordini in arrivo...) e restano com'erano.
+      function riservata() { return coll == 'impostazioni' && id in ['ai', 'strumenti', 'notifiche', 'schede', 'exUtenti']; }
       function datiCantiere() { return !(coll in ['utenti', 'config', 'cestino', 'attivita']); }
 
       // i PIN del tablet (impronte di 4 cifre, facili da ricavare): ognuno legge solo il suo; tutti solo amministratori e tablet
       allow read: if staff() && datiCantiere() && (coll != 'pin' || admin() || tablet() || resource.data.get('utente', '') == request.auth.uid);
-      allow create: if datiCantiere() && (admin() || (staff() && !cancellato(nuovo()) && proprio(nuovo()) && ferieOk(nuovo()) && autoreOk(nuovo())));
-      allow update: if datiCantiere() && (admin() || (staff() && (
+      allow create: if datiCantiere() && (admin() || (staff() && !riservata() && !cancellato(nuovo()) && proprio(nuovo()) && ferieOk(nuovo()) && autoreOk(nuovo())));
+      allow update: if datiCantiere() && (admin() || (staff() && !riservata() && (
         cancellato(nuovo()) ? (cancellato(resource.data) || puoCancellare(resource.data))
           : (proprio(resource.data) && proprio(nuovo()) && ferieOk(nuovo())
             && (cancellato(resource.data) ? autoreOk(nuovo()) : autoreUguale())
